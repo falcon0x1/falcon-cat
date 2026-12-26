@@ -1,742 +1,556 @@
-// rig.js - "spline" cat rig.
-//
-// A 3-D skeleton (spine curve, four IK legs, tail curve, head frame) is posed in
-// body space (f forward, s to the cat's right, z up), turned by yaw and projected
-// with the contract camera.  Every soft part is a chain of round cones.  The
-// chains are written into a small 2-D distance field with a smooth union, so the
-// silhouette grows real fillets where limbs meet the body; its 0 contour is the
-// fur, its +4 contour the sticker edge.  Parts are then painted back to front, and
-// contour lines appear only where a part really lies in front of another one.
-//
-// Pure: the module-level typed arrays are scratch space, rewritten on every call.
+// Plush cat: a handful of 3D spheres, ellipsoids and tapered tubes projected analytically.
+// Local axes: f = forward along the heading, s = the cat's right side, u = up.
+// Screen axes: x right, y down, d = towards the viewer. The projection is orthonormal, so a
+// sphere stays a circle of the same radius and an ellipsoid projects to an exact ellipse.
+// Nothing is ever stroked round the body: an outline is the same shape inflated and filled underneath,
+// which is exact for circles, cones and ellipsoids, and several times cheaper than a wide stroke.
 import Cairo from 'cairo';
 
-export const EXTENT = {left: 120, right: 120, up: 140, down: 60};
+export const EXTENT = {left: 104, right: 104, up: 122, down: 50};
 
-const {PI, sin, cos, sqrt, abs, min, max, floor, ceil, hypot, atan2} = Math;
-const TAU = PI * 2;
-const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-const sat = x => clamp(x, 0, 1);
-const smooth = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const frac = x => x - floor(x);
-const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-const lum = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
+const {PI, sin, cos, abs, min, max, sqrt, hypot, atan2, acos, floor} = Math;
+const TAU = PI * 2, HALF = PI / 2, CE = .829, SE = .559;           // camera elevation ~34 degrees
+const EDGE = 5.2, LW = 1.5;                                        // sticker edge, contour line
 
-// ---- camera ---------------------------------------------------------------
-const GY = .55, UZ = .82;        // body: ground depth and height on screen
-const HGY = .27, HUZ = .963;     // the head is seen from a little lower, so faces read
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };   // also falls, if b < a
+const bump = (a, b, c, d, x) => smooth(a, b, x) * (1 - smooth(c, d, x));
+const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const wrap = a => a - TAU * Math.round(a / TAU);
+const lerpN = (a, b, k) => k <= 0 ? a : k >= 1 ? b : a.map((v, i) => v + (b[i] - v) * k);
+const lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2];
+const sc = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
 
-const EDGE = 4;                  // sticker edge width
-const LINE = 1.7;                // contour line width
-
-// ---- chains ---------------------------------------------------------------
-const chain = n => ({
-    n: 0, f: new Float64Array(n), s: new Float64Array(n), z: new Float64Array(n), r: new Float64Array(n), k: new Float64Array(n),
-    x: new Float64Array(n), y: new Float64Array(n), d: new Float64Array(n),
-    // cone from sample i to i+1, in screen space
-    ux: new Float64Array(n), uy: new Float64Array(n), len: new Float64Array(n), lean: new Float64Array(n),
-    x0: 0, y0: 0, x1: 0, y1: 0,
-    nl: 0, ls: new Int32Array(16), le: new Int32Array(16),       // contour loops
-    px: new Float64Array(600), py: new Float64Array(600), pw: new Float64Array(600),
-});
-const NB = 13, NT = 12, NL = 9;
-const body = chain(NB), tail = chain(NT);
-const legs = [chain(NL), chain(NL), chain(NL), chain(NL)];      // front R, front L, hind R, hind L
-const LEG_S = [1, -1, 1, -1], LEG_FRONT = [true, true, false, false];
-const dorF = new Float64Array(NB), dorS = new Float64Array(NB), dorZ = new Float64Array(NB);
-
-// ---- key poses ------------------------------------------------------------
-// Spine: rump, loin, mid, shoulder, neck, head base: f, s, z, radius, dorsal vector.
-const SPINE = {
-    stand: [
-        -29, 0, 45, 15.4, -.35, 0, .94,
-        -15, 0, 45.5, 14.6, 0, 0, 1,
-        0, 0, 44, 14.6, 0, 0, 1,
-        14, 0, 46, 14.6, -.3, 0, .95,
-        21, 0, 57, 12.4, -.8, 0, .6,
-        25, 0, 69, 11.5, -.95, 0, .3],
-    run: [
-        -34, 0, 42, 14.8, -.35, 0, .94,
-        -18, 0, 43.5, 13.6, 0, 0, 1,
-        0, 0, 42, 13.6, 0, 0, 1,
-        18, 0, 43, 14.2, -.3, 0, .95,
-        27, 0, 51, 12.2, -.75, 0, .65,
-        33, 0, 60, 11.5, -.9, 0, .4],
-    sit: [
-        -15, 0, 16.5, 17, -.9, 0, .1,
-        -14.5, 0, 29, 17.6, -.95, 0, .3,
-        -8.5, 0, 42, 15.6, -.9, 0, .43,
-        -1, 0, 54, 13.4, -.9, 0, .43,
-        3, 0, 64, 11.6, -.95, 0, .3,
-        6, 0, 73, 11.2, -.95, 0, .3],
-    stretch: [
-        -27, 0, 52, 15.2, -.45, 0, .9,
-        -15, 0, 46, 14.4, .2, 0, .98,
-        -1, 0, 34, 14, .55, 0, .83,
-        14, 0, 24, 13.4, .3, 0, .95,
-        24, 0, 27, 11.8, -.4, 0, .9,
-        30, 0, 34, 11.2, -.7, 0, .7],
-    roll: [
-        -31, 0, 16, 15.4, -.3, 0, .95,
-        -17, 0, 16, 15, 0, 0, 1,
-        -2, 0, 16, 15, 0, 0, 1,
-        13, 0, 16, 14.4, 0, 0, 1,
-        24, 0, 16.5, 12.6, 0, 0, 1,
-        33, 0, 18, 12, 0, 0, 1],
-    nap: [],
-};
-const ROLL_Z = 16;
-{
-    const R = 18.5, cf = -5, z = [14.5, 15.5, 16, 15, 13, 14], r = [15.6, 16.6, 17, 16, 13.5, 12], a = [56, 110, 166, 220, 266, 300];
-    for (let i = 0; i < 6; i++) {
-        const t = a[i] * PI / 180;
-        SPINE.nap.push(cf + R * cos(t), R * sin(t), z[i], r[i], .55 * cos(t), .55 * sin(t), .83);
-    }
-}
-// Head centre f, s, z, then yaw, pitch, tilt (radians).
-const HEAD = {
-    stand: [29, 0, 80, 0, .06, 0], run: [39, 0, 68, 0, .02, 0], sit: [9, 0, 85, 0, .06, 0],
-    stretch: [36, 0, 43, 0, .16, 0], roll: [39, 0, 20, 0, .1, 0], nap: [18, -4, 21, .1, -.12, .16],
-};
-// Tail: six points f, s, z.
-const TAIL = {
-    stand: [-38, 0, 50, -50, 2, 52, -60, 7, 59, -65, 14, 70, -63, 21, 81, -56, 25, 90],
-    run: [-42, 0, 46, -54, 0, 51, -65, 1, 54, -75, 2, 54, -84, 3, 56, -91, 4, 62],
-    sit: [-26, 0, 9, -35, 9, 6, -31, 23, 5, -16, 30, 4.8, 1, 30, 4.8, 14, 24, 4.8],
-    stretch: [-37, 0, 58, -46, 1, 66, -52, 4, 78, -53, 9, 90, -48, 14, 100, -41, 17, 105],
-    roll: [-42, 0, 15, -53, 1, 11, -63, 5, 7, -72, 12, 5, -76, 21, 5, -74, 30, 5],
-    nap: [1, 25, 11, 14, 31, 7, 29, 25, 5.5, 38, 11, 5, 39, -5, 5, 32, -18, 5],
-};
-
-const sp = new Float64Array(42), hd = new Float64Array(6), tl = new Float64Array(18);
-const blend = (dst, src, w) => { if (w > 0) for (let i = 0; i < dst.length; i++) dst[i] += (src[i] - dst[i]) * w; };
-
-// head frame images on screen: forward, side, up -> x, y, depth
-const HF = [0, 0, 0], HS = [0, 0, 0], HU = [0, 0, 0];
-let hx = 0, hy = 0, hdp = 0, headY = 0;
-
-const catmull = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-
-/** Sample `m` control points of `stride` numbers (component `o`) at u in 0..m-1. */
-function along(src, stride, m, o, u) {
-    const i = min(floor(u), m - 2), t = u - i;
-    const b = src[i * stride + o], c = src[(i + 1) * stride + o];
-    const a = i > 0 ? src[(i - 1) * stride + o] : 2 * b - c, d = i < m - 2 ? src[(i + 2) * stride + o] : 2 * c - b;
-    return catmull(a, b, c, d, t);
-}
-
-// ---- pose -> chains -------------------------------------------------------
-const foot = [0, 0, 0];
-const WALK_OFF = [.75, .25, .5, 0], RUN_OFF = [.5, .58, 0, .09];
-
-function solve(p) {
-    const mv = sat(p.moving) * (1 - p.sit), run = p.run * mv;
-    const sit = smooth(0, 1, p.sit), nap = smooth(0, 1, p.nap) * sit;
-    const str = p.stretch > 0 && p.stretch < 1 ? smooth(0, .34, p.stretch) * (1 - smooth(.68, 1, p.stretch)) : 0;
-    const rr = p.roll > 0 && p.roll < 1 ? p.roll : 0;
-    const lie = rr ? smooth(0, .2, rr) * (1 - smooth(.8, 1, rr)) : 0;
-    const phi = rr ? PI * smooth(.05, .42, rr) + PI * smooth(.6, .95, rr) : 0;
-    const airy = smooth(.14 * PI, .5 * PI, phi) * (1 - smooth(1.5 * PI, 1.84 * PI, phi));
-    const swat = p.swat > 0 && p.swat < 1 ? p.swat : 0;
-    const wind = swat ? smooth(0, .2, swat) * (1 - smooth(.24, .4, swat)) : 0;
-    const hit = swat ? smooth(.22, .4, swat) * (1 - smooth(.54, .95, swat)) : 0;
-    const st = frac(p.stride), breath = sin(p.t * 2.1);
-    const upright = (1 - nap) * (1 - lie);
-
-    // --- spine
-    const flex = cos(TAU * (st - .95)), rock = sin(TAU * (st - .95));
-    blend(sp, SPINE.stand, 1); blend(sp, SPINE.run, run);
-    if (run > 0) {
-        sp[0] += 7 * flex * run; sp[7] += 5 * flex * run; sp[21] -= 3 * flex * run; sp[28] -= 3 * flex * run; sp[35] -= 2 * flex * run;
-        sp[2] += (1 * flex - 3 * rock) * run; sp[9] += 6 * flex * run; sp[16] += 6 * flex * run; sp[23] += 3 * rock * run;
-        sp[30] += 3 * rock * run; sp[37] += 2.5 * rock * run;
-    }
-    blend(sp, SPINE.sit, sit); blend(sp, SPINE.nap, nap); blend(sp, SPINE.stretch, str); blend(sp, SPINE.roll, lie);
-    blend(hd, HEAD.stand, 1); blend(hd, HEAD.run, run);
-    if (run > 0) { hd[0] -= 2 * flex * run; hd[2] += 2 * rock * run; }
-    blend(hd, HEAD.sit, sit); blend(hd, HEAD.nap, nap); blend(hd, HEAD.stretch, str); blend(hd, HEAD.roll, lie);
-    // walking bob, breathing, leaning into a swat
-    const bob = mv * (1 - run) * -1.4 * cos(TAU * 2 * (st - .06)) + run * 4 * sin(TAU * (st - .18));
-    const lean = hit * upright;
-    for (let i = 0; i < 6; i++) {
-        const w = i / 5;
-        sp[i * 7 + 2] += bob - lean * w * (sit > .5 ? 12 : 9) - wind * upright * 1.5 * w;
-        sp[i * 7] += lean * w * (4 + 7 * sit) - wind * upright * 3 * w;
-        sp[i * 7 + 1] += (hit - wind) * upright * -p.swatSide * 2 * w;
-        sp[i * 7 + 3] += breath * (i < 4 ? .28 + .35 * nap : 0);
-    }
-    hd[2] += bob * .8 - lean * 11 + breath * .35 * (1 - nap) - wind * upright * 1.5;
-    hd[0] += lean * (5 + 7 * sit) - wind * upright * 3;
-    hd[4] -= lean * .16;
-
-    body.n = NB;
-    for (let i = 0; i < NB; i++) {
-        const u = i / (NB - 1) * 5;
-        body.f[i] = along(sp, 7, 6, 0, u); body.s[i] = along(sp, 7, 6, 1, u); body.z[i] = along(sp, 7, 6, 2, u); body.r[i] = along(sp, 7, 6, 3, u);
-        dorF[i] = along(sp, 7, 6, 4, u); dorS[i] = along(sp, 7, 6, 5, u); dorZ[i] = along(sp, 7, 6, 6, u);
-        body.k[i] = 0;
-    }
-
-    // --- legs
-    for (let l = 0; l < 4; l++) {
-        const front = LEG_FRONT[l], sd = LEG_S[l], c = legs[l];
-        const j = front ? 21 : 0;
-        // the joint rides on the spine frame
-        let tf = front ? sp[28] - sp[14] : sp[7] - sp[0], ts = front ? sp[29] - sp[15] : sp[8] - sp[1], tz = front ? sp[30] - sp[16] : sp[9] - sp[2];
-        const tn = 1 / hypot(tf, ts, tz); tf *= tn; ts *= tn; tz *= tn;
-        const df = sp[j + 4], ds = sp[j + 5], dz = sp[j + 6];
-        let rf = ts * dz - tz * ds, rs = tz * df - tf * dz, rz = tf * ds - ts * df;        // tangent x dorsal = cat's left
-        const rn = -1 / (hypot(rf, rs, rz) || 1); rf *= rn; rs *= rn; rz *= rn;
-        const off = front ? 7.2 - 1 * sit : lerp(9.5, 9, sit), drop = front ? 5 : lerp(2, 0, sit);
-        const h0 = sp[j] + rf * off * sd - df * drop * (1 - sit), h1 = sp[j + 1] + rs * off * sd - ds * drop, h2 = sp[j + 2] + rz * off * sd - dz * drop;
-
-        // gait
-        let ff = 0, fz = 0, droop = 0;
-        if (mv > 0) {
-            const wu = frac(st + WALK_OFF[l]), wb = .62, gu = frac(st + RUN_OFF[l]), gb = .36;
-            let a, b, w = 0;
-            if (wu < wb) { a = 12 * (1 - 2 * wu / wb); b = 0; } else { w = (wu - wb) / (1 - wb); a = lerp(-12, 12, w * w * (3 - 2 * w)); b = 9 * sin(PI * w) * (front ? 1 : .8); }
-            let da = b / 9 * (1 - w);
-            ff = a; fz = b; droop = da;
-            if (run > 0) {
-                w = 0;
-                const A = front ? 23 : 22, B = front ? 25 : 24;
-                if (gu < gb) { a = lerp(A, -B, gu / gb); b = 0; } else { w = (gu - gb) / (1 - gb); a = lerp(-B, A, w * w * (3 - 2 * w)); b = 14 * sin(PI * w); }
-                ff = lerp(ff, a, run); fz = lerp(fz, b, run); droop = lerp(droop, b / 14 * (1 - w), run);
-            }
-            ff *= mv; fz *= mv; droop *= mv;
-        }
-        foot[0] = (front ? lerp(17, 22, run) : lerp(-27, -29, run)) + ff;
-        foot[1] = sd * (front ? lerp(7.6, 6.5, mv) : lerp(8.8, 7.5, mv));
-        foot[2] = fz;
-        let flat = 0, len1 = front ? 17 : 19, len2 = front ? 19 : 18;
-        const to = (f, s, z, w) => { foot[0] += (f - foot[0]) * w; foot[1] += (s - foot[1]) * w; foot[2] += (z - foot[2]) * w; };
-        if (front) {
-            to(11, sd * 6.4, 0, sit); to(sd > 0 ? 30 : 24, sd > 0 ? 5 : -15, 0, nap); to(44, sd * 8.5, 0, str);
-        } else {
-            to(7, sd * 15.5, 0, sit); to(sd > 0 ? 14 : -2, sd > 0 ? 17 : 4, 0, nap); to(-26, sd * 9.5, 0, str);
-            flat = sit;
-        }
-        if (lie > 0) {
-            const wig = sin(rr * TAU * 5 + l * 1.9) * 3 * airy;
-            if (front) to(lerp(23, 17, airy) + wig, sd * lerp(9, 8, airy), lerp(0, ROLL_Z - 31, airy) + wig * .6, lie);
-            else to(lerp(-16, -24, airy) - wig, sd * lerp(14, 11, airy), lerp(0, ROLL_Z - 32, airy) + wig * .6, lie);
-            flat = lerp(flat, 1 - airy, lie);
-        }
-        let toe = 1 - droop * .8;
-        if (front && swat && sd * p.swatSide > 0) {
-            // wind up beside the cheek, slam down in front, drag back
-            to(foot[0] + 17, sd * 13, sit > .5 ? 44 : 40, wind * upright);
-            to(foot[0] + lerp(23, 25, sit), sd * 4, 0, hit * upright);
-            const back = smooth(.54, .72, swat) * (1 - smooth(.72, .98, swat));
-            foot[2] += 6 * back * upright;
-            toe = lerp(toe, .2, wind);
-        }
-        // paw and ankle
-        const pf = foot[0], ps = foot[1], pz = foot[2];
-        const af = front ? pf - 1.2 - droop * 2 : pf + lerp(-7.5, -13, flat), az = front ? pz + 9 : pz + lerp(13, 5.6, flat);
-        // two-bone reach; bones give a little instead of letting go of the paw
-        const vx = af - h0, vy = ps - h1, vz = az - h2, D = max(hypot(vx, vy, vz), .01);
-        const sc = max(1, D / (len1 + len2 - .4)), a1 = len1 * sc, a2 = len2 * sc;
-        const q = clamp((a1 * a1 - a2 * a2 + D * D) / (2 * D), -a1, a1), hh = sqrt(max(0, a1 * a1 - q * q));
-        let bf = front ? -1 : 1, bs = sd * (front ? .15 : .25), bz = front ? -.1 : lerp(.15, .8, flat);
-        const dt = (bf * vx + bs * vy + bz * vz) / (D * D); bf -= vx * dt; bs -= vy * dt; bz -= vz * dt;
-        const bn = hh / (hypot(bf, bs, bz) || 1);
-        const kf = h0 + vx * q / D + bf * bn, ks = h1 + vy * q / D + bs * bn, kz = h2 + vz * q / D + bz * bn;
-        const toeF = 5 * toe, toeZ = lerp(1.5, 5, toe);
-        const L = legPts;
-        const put = (i, f, s, z, r) => { const o = i * 4; L[o] = f; L[o + 1] = s; L[o + 2] = z; L[o + 3] = r; };
-        if (front) {
-            put(0, h0, h1, h2, 10.5); put(1, kf, ks, kz, 7.6); put(2, af, ps, az, 5.3); put(3, pf + toeF * .7, ps, pz + toeZ + .4, 6);
-        } else {
-            put(0, h0, h1, h2, lerp(13.6, 14.5, sit)); put(1, kf, ks, kz, lerp(9.2, 11, sit)); put(2, af, ps, az, 5.2); put(3, pf + toeF * .8, ps, pz + toeZ + .3, 5.9);
-        }
-        c.n = NL;
-        for (let i = 0; i < NL; i++) {
-            const u = i / (NL - 1) * 3;
-            c.f[i] = along(L, 4, 4, 0, u); c.s[i] = along(L, 4, 4, 1, u); c.z[i] = along(L, 4, 4, 2, u); c.r[i] = along(L, 4, 4, 3, u);
-            c.k[i] = max(0, 9 - 2.2 * i);
-        }
-    }
-
-    // --- tail
-    blend(tl, TAIL.stand, 1); blend(tl, TAIL.run, run); blend(tl, TAIL.sit, sit); blend(tl, TAIL.nap, nap); blend(tl, TAIL.stretch, str); blend(tl, TAIL.roll, lie);
-    if (run > 0) for (let i = 0; i < 6; i++) { tl[i * 3 + 2] += run * (i * 1.6 * sin(TAU * (st - .1 * i)) + bob); if (i < 2) tl[i * 3] += 5 * flex * run; }
-    const sway = sin(p.t * 1.5) * (1 - .6 * mv), swing = p.tail * (1 - .75 * nap) + sway * .2 * (1 - .8 * nap) + mv * (1 - run) * .22 * sin(TAU * st);
-    tail.n = NT;
-    for (let i = 0; i < 6; i++) {
-        const w = i / 5, g = w * sqrt(w), o = i * 3;
-        tl[o + 1] += swing * 24 * g * (1 - .55 * sit);
-        tl[o] += swing * 16 * g * sit * (1 - nap);
-        tl[o + 2] += abs(p.tail) * 5 * g * sit * (1 - nap) + sin(p.t * 1.5 - w * 2.4) * 1.6 * w * upright * (1 - sit);
-    }
-    // the tail root stays glued to the rump, whatever the spine does
-    for (let i = 0; i < NT; i++) {
-        const u = i / (NT - 1) * 5, w = i / (NT - 1);
-        tail.f[i] = along(tl, 3, 6, 0, u); tail.s[i] = along(tl, 3, 6, 1, u); tail.z[i] = along(tl, 3, 6, 2, u);
-        tail.r[i] = 5 + 3.2 * (1 - smooth(0, .16, w)) - .6 * smooth(.2, .9, w);
-        tail.k[i] = max(0, 9 - 3 * i);
-    }
-
-    // --- roll about the long axis, turn by yaw, project
-    const cp = cos(phi), sq = sin(phi), cw = cos(p.yaw), sw = sin(p.yaw);
-    const project = (c, spin) => {
-        for (let i = 0; i < c.n; i++) {
-            let s = c.s[i], z = c.z[i];
-            if (phi) {
-                const w = spin ? 1 : i === 0 ? 1 : i < 4 ? 1 - i / 4 : 0;
-                const s2 = s * cp - (z - ROLL_Z) * sq, z2 = ROLL_Z + s * sq + (z - ROLL_Z) * cp;
-                s = lerp(s, s2, w); z = lerp(z, z2, w);
-                c.s[i] = s; c.z[i] = z;
-            }
-            const X = c.f[i] * cw - s * sw, Y = c.f[i] * sw + s * cw;
-            c.x[i] = X; c.y[i] = Y * GY - z * UZ; c.d[i] = Y * UZ + z * GY;
-        }
-        cones(c);
+// ---------- palette (a pure function of the coat, cached) ----------
+const palettes = new WeakMap();
+function palette(coat) {
+    let p = palettes.get(coat);
+    if (p) return p;
+    const {base, mark, belly, line, nose, eye, pattern} = coat, black = [.05, .045, .07], white = [1, 1, 1];
+    const face = pattern === 'siamese' ? mark : base;
+    const dark = lum(base) < .3, darkFace = lum(face) < .3, pied = pattern === 'calico';
+    p = {
+        dark, darkFace,
+        far: mix(base, line, dark ? .2 : .3),
+        ring: darkFace ? mix(face, black, .6) : mix(line, black, .72),
+        lid: darkFace ? mix(line, white, .45) : mix(line, black, .6),
+        pupil: black, white,
+        glow: mix(eye, white, .42),
+        mouthIn: mix(nose, [.35, .05, .1], .72),
+        tongue: mix(nose, [1, .55, .58], .55),
+        inner: mix(nose, base, .2),
+        muzzle: pied ? mix(base, white, .6) : pattern === 'siamese' ? mix(mark, base, .1) : belly,
+        mouth: lum(pied || pattern !== 'siamese' ? (pied ? base : belly) : mark) < .3 ? mix(line, white, .45) : mix(nose, black, .62),
+        bib: pattern === 'siamese' ? mix(base, belly, .8) : pied ? mix(base, white, .5) : belly,
+        paw: pattern === 'tabby' || pattern === 'tuxedo' ? belly : pattern === 'siamese' ? mark : base,
     };
-    project(body, true); for (const c of legs) project(c, true); project(tail, false);
-    if (phi) for (let i = 0; i < NB; i++) { const s = dorS[i], z = dorZ[i]; dorS[i] = s * cp - z * sq; dorZ[i] = s * sq + z * cp; }
+    palettes.set(coat, p);
+    return p;
+}
 
-    // --- head frame
-    const bias = .44 * cw * upright * (1 - .35 * run) * (1 - .3 * str);
-    const yw = hd[3] + p.headYaw * .87 * (1 - .8 * nap) * (1 - lie) + bias, pt = hd[4] + p.headPitch * .44 * (1 - .8 * nap) * (1 - lie), ti = hd[5] + (p.headYaw * .1 + mv * (1 - run) * .03 * sin(TAU * st)) * upright;
-    const cy = cos(yw), sy = sin(yw), cq = cos(pt), sp_ = sin(pt), ct = cos(ti), sn = sin(ti);
-    // columns: forward, side, up; tilt about forward, pitch, then yaw
-    const vec = (out, f, s, u) => {
-        const s1 = s * ct - u * sn, u1 = s * sn + u * ct;
-        const f2 = f * cq - u1 * sp_, u2 = f * sp_ + u1 * cq;
-        const f3 = f2 * cy - s1 * sy, s3 = f2 * sy + s1 * cy;
-        const s4 = s3 * cp - u2 * sq, u4 = s3 * sq + u2 * cp;
-        const X = f3 * cw - s4 * sw, Y = f3 * sw + s4 * cw;
-        out[0] = X; out[1] = Y * HGY - u4 * HUZ; out[2] = Y * HUZ + u4 * HGY;
+// ---------- projection state, rebuilt on every call ----------
+// local (f, s, u) -> body roll about the f axis at height AXIS -> yaw -> screen
+const AXIS = 22;
+let cr, cy, sy, cp, sp;
+const place = (f, s, u) => {
+    const v = u - AXIS, S = s * cp - v * sp, U = AXIS + s * sp + v * cp, Y = f * sy + S * cy;
+    return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
+};
+const dir = (f, s, u) => {
+    const S = s * cp - u * sp, U = s * sp + u * cp, Y = f * sy + S * cy;
+    return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
+};
+
+// ---------- paths; every subpath winds the same way so a union fills solid. e = inflate ----------
+const N = 44, CN = [], SN = [];
+for (let i = 0; i < N; i++) { CN.push(cos(i / N * TAU)); SN.push(sin(i / N * TAU)); }
+
+const at = (P, x) => { const i = min(P.length - 2, floor(x)), e = x - i; return e <= 0 ? P[i] : lerpN(P[i], P[i + 1], e); };
+const atR = (R, x) => { const i = min(R.length - 2, floor(x)); return lerp(R[i], R[i + 1], x - i); };
+const sweep = (c, a, d) => {           // arc of d >= 0 radians from angle a, both ends included
+    const n = max(1, Math.ceil(d / .25));
+    for (let i = 0; i <= n; i++) cr.lineTo(c[0] + c[2] * cos(a + d * i / n), c[1] + c[2] * sin(a + d * i / n));
+};
+// Tapered tube: the union of the convex hulls of neighbouring circles, as one closed outline.
+// P samples, R radii, e = inflate, between two fractional indices a..b
+function tube(P, R, e = 0, a = 0, b = P.length - 1) {
+    if (b - a < 1e-3) return;
+    const C = [];
+    const add = x => {
+        const p = at(P, x), q = [p[0], p[1], atR(R, x) + e];
+        while (C.length) {             // drop circles swallowed by a neighbour (tube pointing at the camera)
+            const o = C[C.length - 1], L = hypot(q[0] - o[0], q[1] - o[1]);
+            if (L > abs(q[2] - o[2]) + .01) break;
+            if (q[2] <= o[2]) return;
+            C.pop();
+        }
+        C.push(q);
     };
-    vec(HF, 1, 0, 0); vec(HS, 0, 1, 0); vec(HU, 0, 0, 1);
-    const hs = hd[1] * cp - (hd[2] - ROLL_Z) * sq, hz = phi ? ROLL_Z + hd[1] * sq + (hd[2] - ROLL_Z) * cp : hd[2], hs2 = phi ? hs : hd[1];
-    const X = hd[0] * cw - hs2 * sw, Y = hd[0] * sw + hs2 * cw;
-    hx = X; hy = Y * GY - hz * UZ; hdp = Y * UZ + hz * GY; headY = Y;
-}
-const legPts = new Float64Array(16);
-
-function cones(c) {
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (let i = 0; i < c.n; i++) {
-        const x = c.x[i], y = c.y[i], r = c.r[i];
-        x0 = min(x0, x - r); x1 = max(x1, x + r); y0 = min(y0, y - r); y1 = max(y1, y + r);
-        if (i < c.n - 1) {
-            const dx = c.x[i + 1] - x, dy = c.y[i + 1] - y, L = hypot(dx, dy), dr = c.r[i + 1] - r;
-            if (L <= abs(dr) + .02) { c.len[i] = 0; c.lean[i] = dr > 0 ? 1 : 0; c.ux[i] = c.uy[i] = 0; } else {
-                const s = dr / L;
-                c.len[i] = L; c.ux[i] = dx / L; c.uy[i] = dy / L; c.lean[i] = s / sqrt(1 - s * s);
-            }
-        }
+    add(a);
+    for (let i = floor(a) + 1; i < b; i++) add(i);
+    add(b);
+    cr.newSubPath();
+    const n = C.length - 1;
+    if (!n) { sweep(C[0], 0, TAU); cr.closePath(); return; }
+    const A = [], B = [];           // tangent angles on either side, unwrapped along the chain
+    for (let i = 0, last = 0; i < n; i++) {
+        const p = C[i], q = C[i + 1], dx = q[0] - p[0], dy = q[1] - p[1], t = last + wrap(atan2(dy, dx) - last), k = acos(clamp((p[2] - q[2]) / hypot(dx, dy), -1, 1));
+        last = t; A.push(t + k); B.push(t - k);
     }
-    c.x0 = x0; c.y0 = y0; c.x1 = x1; c.y1 = y1;
-}
-
-// Signed distance from a chain at one point; also leaves the depth of its axis and
-// of its visible surface there.
-let axisD = 0, surfD = 0, atT = 0;
-function probe(c, qx, qy) {
-    let best = 1e9;
-    surfD = -1e9;
-    for (let i = 0; i < c.n - 1; i++) {
-        const ax = qx - c.x[i], ay = qy - c.y[i];
-        let t;
-        if (c.len[i] === 0) t = c.lean[i]; else {
-            const u = ax * c.ux[i] + ay * c.uy[i], h = abs(ax * c.uy[i] - ay * c.ux[i]);
-            t = clamp((u + h * c.lean[i]) / c.len[i], 0, 1);
-        }
-        const dx = ax - (c.x[i + 1] - c.x[i]) * t, dy = ay - (c.y[i + 1] - c.y[i]) * t, r = c.r[i] + (c.r[i + 1] - c.r[i]) * t;
-        const m = dx * dx + dy * dy, d = sqrt(m) - r, dc = c.d[i] + (c.d[i + 1] - c.d[i]) * t;
-        if (d < best) { best = d; axisD = dc; atT = i + t; }
-        if (d < 0) surfD = max(surfD, dc + sqrt(r * r - m));
-    }
-    return best;
-}
-
-// ---- convex head pieces ----------------------------------------------------
-const ND = 40, NX = new Float64Array(ND), NY = new Float64Array(ND);
-for (let i = 0; i < ND; i++) { NX[i] = cos(i / ND * TAU); NY[i] = sin(i / ND * TAU); }
-const convex = () => ({h: new Float64Array(ND), x: new Float64Array(ND), y: new Float64Array(ND), w: new Float64Array(ND), x0: 0, y0: 0, x1: 0, y1: 0, d: 0});
-const skull = convex(), muzzle = convex(), ears = [convex(), convex()];
-
-/** Hull of ellipsoids given in head space: centre f,s,u and three half-axis vectors. */
-function hull(out, list) {
-    out.x0 = out.y0 = 1e9; out.x1 = out.y1 = -1e9;
-    out.h.fill(-1e9);
-    for (const e of list) {
-        const cx = hx + e[0] * HF[0] + e[1] * HS[0] + e[2] * HU[0], cy = hy + e[0] * HF[1] + e[1] * HS[1] + e[2] * HU[1];
-        let a = 0, b = 0, c = 0;
-        for (let k = 3; k < 12; k += 3) {
-            const x = e[k] * HF[0] + e[k + 1] * HS[0] + e[k + 2] * HU[0], y = e[k] * HF[1] + e[k + 1] * HS[1] + e[k + 2] * HU[1];
-            a += x * x; b += x * y; c += y * y;
-        }
-        for (let i = 0; i < ND; i++) {
-            const gx = a * NX[i] + b * NY[i], gy = b * NX[i] + c * NY[i], g = sqrt(max(gx * NX[i] + gy * NY[i], 1e-9));
-            const h = cx * NX[i] + cy * NY[i] + g;
-            if (h > out.h[i]) { out.h[i] = h; out.x[i] = cx + gx / g; out.y[i] = cy + gy / g; }
-        }
-    }
-    for (let i = 0; i < ND; i++) { out.x0 = min(out.x0, out.x[i]); out.x1 = max(out.x1, out.x[i]); out.y0 = min(out.y0, out.y[i]); out.y1 = max(out.y1, out.y[i]); }
-}
-function convexDist(o, x, y) { let m = -1e9; for (let i = 0; i < ND; i++) { const d = x * NX[i] + y * NY[i] - o.h[i]; if (d > m) m = d; } return m; }
-
-const ball = (f, s, u, a, b, c) => [f, s, u, a, 0, 0, 0, b, 0, 0, 0, c];
-const SKULL = [ball(-1, 0, 2, 20, 23, 19.5), ball(2, 0, -5, 17.5, 25, 13.5)];
-const MUZZLE = [ball(14.5, 0, -8.2, 9.2, 9.6, 7.2)];
-// ear: root disc, belly, tip; in head space, filled per pose
-const earGeo = [{b: [0, 0, 0], t: [0, 0, 0], l: [0, 0, 0], n: [0, 0, 0]}, {b: [0, 0, 0], t: [0, 0, 0], l: [0, 0, 0], n: [0, 0, 0]}];
-function solveEars(e) {
-    for (let i = 0; i < 2; i++) {
-        const sd = i ? -1 : 1, g = earGeo[i], back = max(0, -e), up = max(0, e);
-        // direction from root to tip
-        let f = -.1 - back * 1.1 + up * .12, s = sd * (.3 + back * .75 - up * .1), u = 1 - back * .62;
-        const n = 1 / hypot(f, s, u); f *= n; s *= n; u *= n;
-        const len = 25 + up * 1.5 - back * 2;
-        g.b = [-2 - back * 3, sd * (13.6 + back * 1.5), 11.5 - back * 1];
-        g.t = [g.b[0] + f * len, g.b[1] + s * len, g.b[2] + u * len];
-        // width axis: sideways, turned a little so the cup opens outwards
-        let l = [-.34 * sd * sd, 0, 0]; l = [-.35, sd * .94, 0];
-        const dt = l[0] * f + l[1] * s + l[2] * u; l = [l[0] - f * dt, l[1] - s * dt, l[2] - u * dt];
-        const ln = 1 / hypot(...l); g.l = l.map(v => v * ln);
-        // cup normal, pointing forwards
-        g.n = [(g.l[1] * u - g.l[2] * s) * sd, (g.l[2] * f - g.l[0] * u) * sd, (g.l[0] * s - g.l[1] * f) * sd];
-        if (g.n[0] < 0) g.n = g.n.map(v => -v);
-        const at = (q, a, b) => {
-            const c = [0, 1, 2].map(k => lerp(g.b[k], g.t[k], q));
-            return [...c, ...g.l.map(v => v * a), ...g.n.map(v => v * b), 0, 0, 0];
-        };
-        hull(ears[i], [at(0, 11, 6.5), at(.35, 8.8, 5), at(.7, 5, 3), at(.95, 1.7, 1.5)]);
-        ears[i].d = hdp + (g.b[0] + g.t[0]) / 2 * HF[2] + (g.b[1] + g.t[1]) / 2 * HS[2] + (g.b[2] + g.t[2]) / 2 * HU[2];
-    }
-}
-
-// ---- distance field ---------------------------------------------------------
-const CELL = 2, GW = 132, GH = 112;
-const FB = new Float32Array(GW * GH), FL = new Float32Array(GW * GH), FK = new Float32Array(GW * GH), FU = new Float32Array(GW * GH), FH = new Float32Array(GW * GH);
-const nxt = new Int32Array(GW * GH * 2).fill(-1), starts = new Int32Array(4000);
-let gx0 = 0, gy0 = 0, gw = 0, gh = 0;
-const REACH = 9;
-
-const box = [0, 0, 0, 0];
-function cells(x0, y0, x1, y1, pad) {
-    box[0] = max(0, floor((x0 - pad - gx0) / CELL)); box[1] = max(0, floor((y0 - pad - gy0) / CELL));
-    box[2] = min(gw - 1, ceil((x1 + pad - gx0) / CELL)); box[3] = min(gh - 1, ceil((y1 + pad - gy0) / CELL));
-}
-function clearField(F, v) { for (let j = box[1]; j <= box[3]; j++) F.fill(v, j * gw + box[0], j * gw + box[2] + 1); }
-
-function writeChain(c, F, K) {
-    for (let i = 0; i < c.n - 1; i++) {
-        const ax = c.x[i], ay = c.y[i], bx = c.x[i + 1], by = c.y[i + 1], ra = c.r[i], rb = c.r[i + 1];
-        cells(min(ax - ra, bx - rb), min(ay - ra, by - rb), max(ax + ra, bx + rb), max(ay + ra, by + rb), REACH);
-        const ux = c.ux[i], uy = c.uy[i], L = c.len[i], il = L ? 1 / L : 0, lean = c.lean[i], ex = bx - ax, ey = by - ay, dr = rb - ra, ka = c.k[i], dk = c.k[i + 1] - ka;
-        for (let j = box[1]; j <= box[3]; j++) {
-            const qy = gy0 + j * CELL - ay;
-            let o = j * gw + box[0], qx = gx0 + box[0] * CELL - ax;
-            for (let q = box[0]; q <= box[2]; q++, o++, qx += CELL) {
-                let t = lean;
-                if (L) { const h = qx * uy - qy * ux; t = (qx * ux + qy * uy + (h < 0 ? -h : h) * lean) * il; t = t < 0 ? 0 : t > 1 ? 1 : t; }
-                const dx = qx - ex * t, dy = qy - ey * t, d = sqrt(dx * dx + dy * dy) - ra - dr * t;
-                if (d < F[o]) { F[o] = d; if (K) K[o] = ka + dk * t; }
-            }
-        }
-    }
-}
-
-/** Marching squares over `box`; loops go into c.px/py with c.ls/le. */
-function contour(F, iso, c) {
-    let ns = 0;
-    const [i0, j0, i1, j1] = box;
-    for (let j = j0; j < j1; j++) {
-        let o = j * gw + i0, m = (F[o] < iso ? 1 : 0) | (F[o + gw] < iso ? 8 : 0);
-        for (let i = i0; i < i1; i++, o++) {
-            const tr = F[o + 1] < iso ? 1 : 0, br = F[o + gw + 1] < iso ? 1 : 0;
-            const k = m | tr << 1 | br << 2;
-            m = tr | br << 3;
-            if (k === 0 || k === 15) continue;
-            const T = 2 * o, L = T + 1, R = T + 3, B = 2 * (o + gw);
-            let a, b;
-            switch (k) {
-            case 1: a = L; b = T; break; case 2: a = T; b = R; break; case 4: a = R; b = B; break; case 8: a = B; b = L; break;
-            case 3: a = L; b = R; break; case 6: a = T; b = B; break; case 12: a = R; b = L; break; case 9: a = B; b = T; break;
-            case 7: a = L; b = B; break; case 11: a = B; b = R; break; case 13: a = R; b = T; break; case 14: a = T; b = L; break;
-            case 5: nxt[L] = T; starts[ns++] = L; a = R; b = B; break;
-            default: nxt[T] = R; starts[ns++] = T; a = B; b = L; break;
-            }
-            nxt[a] = b; starts[ns++] = a;
-        }
-    }
-    let n = 0; c.nl = 0;
-    for (let s = 0; s < ns; s++) {
-        let e = starts[s];
-        if (nxt[e] < 0) continue;
-        const n0 = n;
-        while (e >= 0 && nxt[e] >= 0) {
-            const o = e >> 1, v = e & 1, o2 = v ? o + gw : o + 1, t = clamp((iso - F[o]) / (F[o2] - F[o]), 0, 1);
-            const i = o % gw, j = (o - i) / gw;
-            const x = gx0 + (i + (v ? 0 : t)) * CELL, y = gy0 + (j + (v ? t : 0)) * CELL;
-            // drop crowded points, they only make corners
-            if (n === n0 || hypot(x - c.px[n - 1], y - c.py[n - 1]) > .7) { c.px[n] = x; c.py[n] = y; n++; }
-            const q = nxt[e]; nxt[e] = -1; e = q;
-        }
-        if (n - n0 > 3 && c.nl < 16) { c.ls[c.nl] = n0; c.le[c.nl++] = n; } else n = n0;
-    }
-}
-
-function trace(cr, c) {
-    for (let l = 0; l < c.nl; l++) {
-        const a = c.ls[l], b = c.le[l];
-        cr.moveTo(c.px[a], c.py[a]);
-        for (let i = a + 1; i < b; i++) cr.lineTo(c.px[i], c.py[i]);
-        cr.closePath();
-    }
-}
-function traceConvex(cr, o) {
-    cr.moveTo(o.x[0], o.y[0]);
-    for (let i = 1; i < ND; i++) cr.lineTo(o.x[i], o.y[i]);
+    const joint = (c, u, v) => {       // outer side of a bend gets an arc, a sharp inner side goes through the centre
+        const d = v - u;
+        if (d > 0) { sweep(c, u, d); return; }
+        cr.lineTo(c[0] + c[2] * cos(u), c[1] + c[2] * sin(u));
+        if (d < -.2) cr.lineTo(c[0], c[1]);
+        cr.lineTo(c[0] + c[2] * cos(v), c[1] + c[2] * sin(v));
+    };
+    sweep(C[0], A[0], TAU + B[0] - A[0]);
+    for (let i = 1; i < n; i++) joint(C[i], B[i - 1], B[i]);
+    sweep(C[n], B[n - 1], A[n - 1] - B[n - 1]);
+    for (let i = n - 1; i > 0; i--) joint(C[i], A[i], A[i - 1]);
     cr.closePath();
 }
-const sheet = {nl: 0, ls: new Int32Array(16), le: new Int32Array(16), px: new Float64Array(2400), py: new Float64Array(2400)};
-const smin = (a, b, k) => { if (k <= 0) return min(a, b); const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25; };
 
-function buildField() {
-    let x0 = min(body.x0, tail.x0, skull.x0, muzzle.x0, ears[0].x0, ears[1].x0), y0 = min(body.y0, tail.y0, skull.y0, ears[0].y0, ears[1].y0);
-    let x1 = max(body.x1, tail.x1, skull.x1, muzzle.x1, ears[0].x1, ears[1].x1), y1 = max(body.y1, tail.y1, skull.y1, muzzle.y1);
-    for (const c of legs) { x0 = min(x0, c.x0); y0 = min(y0, c.y0); x1 = max(x1, c.x1); y1 = max(y1, c.y1); }
-    const pad = EDGE + 2 * CELL;
-    // the grid is anchored to whole cells so contours do not crawl
-    gx0 = floor((x0 - pad) / CELL) * CELL; gy0 = floor((y0 - pad) / CELL) * CELL;
-    gw = min(GW, ceil((x1 + pad - gx0) / CELL) + 1); gh = min(GH, ceil((y1 + pad - gy0) / CELL) + 1);
-    const n = gw * gh;
-    FB.fill(99, 0, n); FH.fill(99, 0, n);
-    writeChain(body, FB, null);
-    FU.set(FB.subarray(0, n));
-    cells(body.x0, body.y0, body.x1, body.y1, 2 * CELL); contour(FB, 0, body);
-    const limb = c => {
-        cells(c.x0, c.y0, c.x1, c.y1, REACH); clearField(FL, 99);
-        writeChain(c, FL, FK);
-        cells(c.x0, c.y0, c.x1, c.y1, REACH);
-        for (let j = box[1]; j <= box[3]; j++) for (let o = j * gw + box[0], e = j * gw + box[2]; o <= e; o++) {
-            if (FL[o] < 40) { const v = smin(FB[o], FL[o], FK[o]); if (v < FU[o]) FU[o] = v; }
+const ell = (c, A, B, C) => [c[0], c[1], A[0] * A[0] + B[0] * B[0] + C[0] * C[0], A[1] * A[1] + B[1] * B[1] + C[1] * C[1], A[0] * A[1] + B[0] * B[1] + C[0] * C[1]];
+// smallest convex outline round some projected ellipsoids, from their support functions
+function blob(list, e = 0, step = 1, ox = 0, oy = 0) {
+    for (let i = 0; i < N; i += step) {
+        const nx = CN[i], ny = SN[i];
+        let best = -1e9, X = 0, Y = 0;
+        for (let j = 0; j < list.length; j++) {
+            const E = list[j], gx = E[2] * nx + E[4] * ny, gy = E[4] * nx + E[3] * ny, h = sqrt(gx * nx + gy * ny) || 1, q = E[0] * nx + E[1] * ny + h;
+            if (q > best) { best = q; X = E[0] + gx / h; Y = E[1] + gy / h; }
         }
-        contour(FL, 0, c);
+        X += e * nx + ox; Y += e * ny + oy;
+        i ? cr.lineTo(X, Y) : cr.moveTo(X, Y);
+    }
+    cr.closePath();
+}
+// convex outline round small circles [x, y, _, r, height]; the inflation can grow with the height
+function wrapPoints(P, e = 0, grow = false) {
+    let lx = 1e9, ly = 1e9, first = true;
+    for (let i = 0; i < N; i++) {
+        const nx = CN[i], ny = SN[i];
+        let best = -1e9, X = 0, Y = 0;
+        for (let j = 0; j < P.length; j++) { const p = P[j], r = p[3] + (grow ? e * p[4] : e), q = p[0] * nx + p[1] * ny + r; if (q > best) { best = q; X = p[0] + r * nx; Y = p[1] + r * ny; } }
+        if (abs(X - lx) + abs(Y - ly) < .02) continue;
+        first ? cr.moveTo(X, Y) : cr.lineTo(X, Y); first = false; lx = X; ly = Y;
+    }
+    cr.closePath();
+}
+function trace(P) { for (let i = 0; i < P.length; i++) i ? cr.lineTo(P[i][0], P[i][1]) : cr.moveTo(P[i][0], P[i][1]); }
+function poly(P) { if (P.length > 2) { trace(P); cr.closePath(); } }
+
+const ink = (c, a = 1) => cr.setSourceRGBA(c[0], c[1], c[2], a);
+const fill = (c, a = 1) => { ink(c, a); cr.fill(); };
+const stroke = (c, w, a = 1) => { ink(c, a); cr.setLineWidth(w); cr.stroke(); };
+// Catmull-Rom through control rows
+function spline(K, n, closed = false) {
+    const out = [], m = closed ? K.length : K.length - 1, L = K.length;
+    const g = closed ? i => K[(i + L) % L] : i => K[clamp(i, 0, L - 1)];
+    for (let i = 0; i < n + (closed ? 0 : 1); i++) {
+        const x = i / n * m, j = min(m - 1, floor(x)), t = x - j, a = g(j - 1), b = g(j), c = g(j + 1), d = g(j + 2), o = [];
+        for (let q = 0; q < b.length; q++) o.push(.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t));
+        out.push(o);
+    }
+    return out;
+}
+
+// ---------- the surface of an ellipsoid, addressed by unit-sphere directions ----------
+function surface(c, F, S, U, rf, rs, ru) {
+    let vx = F[2] / rf, vy = S[2] / rs, vz = U[2] / ru;
+    const l = hypot(vx, vy, vz); vx /= l; vy /= l; vz /= l;
+    const put = (f, s, u, m = 1) => { f *= rf * m; s *= rs * m; u *= ru * m; return [c[0] + F[0] * f + S[0] * s + U[0] * u, c[1] + F[1] * f + S[1] * s + U[1] * u]; };
+    // a direction on screen; anything round the back is pulled to the rim
+    const on = (f, s, u) => {
+        let q = hypot(f, s, u); f /= q; s /= q; u /= q;
+        const z = f * vx + s * vy + u * vz;
+        if (z < 0) { f -= z * vx; s -= z * vy; u -= z * vz; q = hypot(f, s, u) || 1; f /= q; s /= q; u /= q; }
+        return put(f, s, u);
     };
-    for (const c of legs) limb(c);
-    limb(tail);
-    // head: skull + ears + muzzle, then a soft neck
-    const piece = (o, k) => {
-        cells(o.x0, o.y0, o.x1, o.y1, REACH);
-        for (let j = box[1]; j <= box[3]; j++) for (let i = box[0], q = j * gw + i; i <= box[2]; i++, q++) {
-            const d = convexDist(o, gx0 + i * CELL, gy0 + j * CELL);
-            FH[q] = smin(FH[q], d, k);
-        }
+    const facing = (f, s, u) => (f * vx + s * vy + u * vz) / hypot(f, s, u);
+    // tangent frame at azimuth az (towards s) and elevation el
+    const frame = (az, el) => {
+        const q = [cos(el) * cos(az), cos(el) * sin(az), sin(el)], a = [-sin(az), cos(az), 0], b = [-sin(el) * cos(az), -sin(el) * sin(az), cos(el)];
+        return {facing: facing(...q), at: (x, y) => on(q[0] + a[0] * x + b[0] * y, q[1] + a[1] * x + b[1] * y, q[2] + a[2] * x + b[2] * y)};
     };
-    piece(skull, 0); piece(muzzle, 3); piece(ears[0], 4); piece(ears[1], 4);
-    for (let o = 0; o < n; o++) if (FH[o] < 40) { const v = smin(FB[o], FH[o], 7); if (v < FU[o]) FU[o] = v; }
-}
-
-// ---- contour lines ------------------------------------------------------------
-const others = [body, ...legs, tail];
-function headSurf(x, y) {
-    const d = convexDist(skull, x, y);
-    if (d >= 0) return -1e9;
-    const R = 21, q = R + max(d, -R);
-    return hdp + sqrt(R * R - q * q);
-}
-/** How strongly a line shows at a point of an edge lying at depth `d`. */
-function strength(self, x, y, d, lo, hi) {
-    let front = self === skull ? -1e9 : headSurf(x, y);
-    for (const c of others) {
-        if (c === self || x < c.x0 || x > c.x1 || y < c.y0 || y > c.y1) continue;
-        probe(c, x, y); if (surfD > front) front = surfD;
-    }
-    return front < -1e8 ? 0 : sat((d - front - lo) / (hi - lo));
-}
-/** Emit a loop as tapered ink. `w` = per point width factor. */
-const tw = new Float64Array(700);
-function ink(cr, X, Y, w, a, b, closed, width) {
-    const n = b - a;
-    for (let pass = 0; pass < 2; pass++) {
-        for (let i = 0; i < n; i++) { const p = closed ? (i + n - 1) % n : max(i - 1, 0), q = closed ? (i + 1) % n : min(i + 1, n - 1); tw[i] = (w[a + p] + 2 * w[a + i] + w[a + q]) / 4; }
-        for (let i = 0; i < n; i++) w[a + i] = tw[i];
-    }
-    let s = 0;
-    if (closed) { while (s < n && w[a + s] > .04) s++; if (s === n) s = 0; }
-    let i = 0;
-    const at = q => a + (closed ? (s + q) % n : q);
-    const N = closed ? n : n;
-    while (i < N) {
-        while (i < N && w[at(i)] <= .04) i++;
-        const i0 = i;
-        while (i < N && w[at(i)] > .04) i++;
-        if (i - i0 < 3) continue;
-        for (let side = 1; side >= -1; side -= 2) for (let k = 0; k < i - i0; k++) {
-            const q = side > 0 ? i0 + k : i - 1 - k, c = at(q);
-            const e = at(closed ? (q + n - 1) % n : max(q - 1, 0)), g = at(closed ? (q + 1) % n : min(q + 1, n - 1));
-            let tx = X[g] - X[e], ty = Y[g] - Y[e]; const l = 1 / (hypot(tx, ty) || 1); tx *= l; ty *= l;
-            const h = side * width * .5 * min(1, w[c]);
-            const px = X[c] - ty * h, py = Y[c] + tx * h;
-            if (side > 0 && k === 0) cr.moveTo(px, py); else cr.lineTo(px, py);
+    // the visible part of a closed patch of any size: cut at the rim, then follow the rim back
+    const patch = Q => {
+        const out = [], n = Q.length; let exit = null, enter0 = null;
+        const D = Q.map(q => { const l_ = hypot(...q); return [q[0] / l_, q[1] / l_, q[2] / l_]; }), Z = D.map(q => q[0] * vx + q[1] * vy + q[2] * vz);
+        const cross = (a, b) => { const k = Z[a] / (Z[a] - Z[b]), q = [0, 1, 2].map(j => lerp(D[a][j], D[b][j], k)), l_ = hypot(...q) || 1; return sc(q, 1 / l_); };
+        const arc = (a, b) => { for (let i = 0; i <= 6; i++) { const q = [0, 1, 2].map(j => lerp(a[j], b[j], i / 6)), l_ = hypot(...q) || 1; out.push(put(q[0] / l_, q[1] / l_, q[2] / l_, 1.3)); } };
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            if (Z[i] >= 0) out.push(put(...D[i]));
+            if (Z[i] >= 0 && Z[j] < 0) { exit = cross(i, j); out.push(put(...exit)); if (enter0) { arc(exit, enter0); enter0 = null; exit = null; } }
+            else if (Z[i] < 0 && Z[j] >= 0) { const q = cross(i, j); if (exit) { arc(exit, q); exit = null; } else enter0 = q; out.push(put(...q)); }
         }
-        cr.closePath();
-    }
-}
-function edges(cr, c, lo, hi, scale) {
-    for (let l = 0; l < c.nl; l++) {
-        for (let i = c.ls[l]; i < c.le[l]; i++) { probe(c, c.px[i], c.py[i]); c.pw[i] = strength(c, c.px[i], c.py[i], axisD, lo, hi) * scale; }
-        ink(cr, c.px, c.py, c.pw, c.ls[l], c.le[l], true, LINE);
-    }
+        return out;
+    };
+    return {on, facing, frame, patch};
 }
 
-// ---- head painting ----------------------------------------------------------------
-const hp = (f, s, u) => [hx + f * HF[0] + s * HS[0] + u * HU[0], hy + f * HF[1] + s * HS[1] + u * HU[1], f * HF[2] + s * HS[2] + u * HU[2]];
+// ---------- key poses, all [f, s, u, r] ----------
+const STAND = {
+    body: [[-28, 0, 41, 21.5], [-10, 0, 39, 21], [9, 0, 41, 20.5], [21, 0, 52, 16]], head: [30, 0, 72],
+    fhip: [13, 10, 33], hhip: [-27, 10, 34], fpaw: [15, 10.5, 0], hpaw: [-28, 11.5, 0],
+    tail: [[-38, 0, 48, 9], [-50, 0, 55, 7.8], [-57, 2, 69, 7.6], [-54, 8, 84, 7.4], [-44, 15, 93, 6.6]],
+};
+const RUN = {
+    body: [[-31, 0, 37, 20], [-10, 0, 36, 19.5], [12, 0, 37, 20], [25, 0, 45, 16]], head: [38, 0, 60],
+    fhip: [18, 9, 29], hhip: [-29, 10, 30], fpaw: [20, 9, 0], hpaw: [-26, 10, 0],
+    tail: [[-43, 0, 43, 9], [-56, 0, 46, 7.8], [-67, 0, 52, 7.6], [-73, 0, 63, 7.4], [-70, 0, 76, 6.6]],
+};
+const SIT = {
+    body: [[-15, 0, 24, 25], [-9, 0, 36, 23], [-1, 0, 49, 19.5], [5, 0, 58, 16]], head: [10, 0, 77],
+    fhip: [7, 8.5, 42], hhip: [-11, 12, 19], fpaw: [15, 7.5, 0], hpaw: [8, 18.5, 0],
+    tail: [[-31, 4, 12, 9], [-34, 18, 7.5, 7.8], [-21, 30, 7, 7.6], [0, 32.5, 7, 7.4], [18, 27, 7, 6.6]],
+};
+const NAP = {
+    body: [[6, 20, 17, 17.5], [-14, 14, 19, 20], [-14, -12, 19, 20], [6, -18, 17, 17]], head: [20, -6, 25],
+    fhip: [10, -12, 14], hhip: [4, 22, 14], fpaw: [30, -14, 0], hpaw: [20, 20, 0],
+    tail: [[0, 36, 9, 9], [17, 35, 7, 7.8], [34, 23, 7, 7.6], [42, 5, 7, 7.4], [41, -13, 7, 6.6]],
+};
+// lying along the roll axis; the paws are where they go when it is belly up
+const ROLL = {
+    body: [[-22, 0, 22, 20.5], [-6, 0, 22, 21.5], [11, 0, 22, 20], [20, 0, 23, 16.5]], head: [31, 0, 25],
+    fhip: [12, 9, 12], hhip: [-20, 11, 12], fpaw: [20, 9, -14], hpaw: [-28, 13, -13],
+    tail: [[-35, 0, 18, 9], [-48, 0, 14, 7.8], [-59, 5, 10, 7.6], [-65, 15, 8, 7.4], [-63, 27, 7, 6.6]],
+};
+const STRETCH = {
+    body: [[-25, 0, 47, 21.5], [-9, 0, 38, 20], [9, 0, 26, 19], [22, 0, 25, 15.5]], head: [35, 0, 40],
+    fhip: [15, 10, 20], hhip: [-26, 10, 37], fpaw: [47, 11, 0], hpaw: [-28, 11.5, 0],
+    tail: [[-36, 0, 54, 9], [-49, 0, 61, 7.8], [-56, 3, 75, 7.6], [-52, 8, 90, 7.4], [-42, 13, 96, 6.6]],
+};
+const blendPose = (a, b, k) => {
+    if (k <= 0) return a;
+    if (k >= 1) return b;
+    const o = {};
+    for (const n in a) o[n] = Array.isArray(a[n][0]) ? a[n].map((r, i) => lerpN(r, b[n][i], k)) : lerpN(a[n], b[n], k);
+    return o;
+};
 
-/** Paint head: ears, skull, face. */
-function paintHead(cr, p, coat, C) {
-    cr.setSourceRGB(...coat.base);
-    for (const e of ears) { traceConvex(cr, e); cr.fill(); }
-    traceConvex(cr, skull); cr.fill();
-    traceConvex(cr, muzzle); cr.fill();
-    // inner ears
-    cr.setSourceRGB(...C.inner);
-    for (let i = 0; i < 2; i++) {
-        const g = earGeo[i], face = g.n[0] * HF[2] + g.n[1] * HS[2] + g.n[2] * HU[2];
-        if (face <= .02) continue;
-        const pt = (q, a, b) => hp(...[0, 1, 2].map(k => lerp(g.b[k], g.t[k], q) + g.l[k] * a + g.n[k] * b));
-        const A = pt(.27, 6.2, 3.6), B = pt(.27, -6.2, 3.6), T = pt(.84, 0, 1.2), M1 = pt(.55, 5, 2.4), M2 = pt(.55, -5, 2.4), Q = pt(.2, 0, 5.2);
-        cr.moveTo(A[0], A[1]); cr.curveTo(M1[0], M1[1], T[0], T[1], T[0], T[1]); cr.curveTo(T[0], T[1], M2[0], M2[1], B[0], B[1]);
-        cr.curveTo(Q[0], Q[1], Q[0], Q[1], A[0], A[1]); cr.fill();
-    }
-    if (HF[2] > -.4) paintFace(cr, p, coat, C);
+// one foot of the gait: [forward offset, lift] for phase p, duty = share of the cycle on the ground
+function foot(p, duty, reach, lift) {
+    p -= floor(p);
+    if (p < duty) return [reach * (1 - 2 * p / duty), 0];
+    const q = (p - duty) / (1 - duty);
+    return [reach * (2 * (q * q * (3 - 2 * q)) - 1), lift * sin(PI * q) ** .9];
 }
 
-function paintFace(cr, p, coat, C) {
-    // muzzle pad
-    if (C.muzzle) {
-        cr.setSourceRGB(...C.muzzle);
-        disc(cr, 15.5, 0, -9, 8.4, 9.8, 6.4, 1); 
-    }
-    const blink = sat(max(p.blink, smooth(.35, .9, p.nap)));
-    for (let i = 0; i < 2; i++) eye(cr, i ? -1 : 1, blink, p, coat, C);
-    // nose and mouth
-    const n = hp(23.8, 0, -5.4), nf = HF[2];
-    if (nf > .02) {
-        const m = p.mouth;
-        const l = hp(23, 2.7, -4.3), r = hp(23, -2.7, -4.3), b = hp(24, 0, -7.4);
-        if (m > .02) {
-            const o = 5.2 * m, a = hp(22.6, 3.2 + m, -9.2), c = hp(22.6, -3.2 - m, -9.2), d = hp(21.5, 0, -10 - o * 1.5), a2 = hp(21.5, 3.6 + m, -9.6 - o * 1.4), c2 = hp(21.5, -3.6 - m, -9.6 - o * 1.4);
-            cr.setSourceRGB(...C.gape); cr.moveTo(a[0], a[1]); cr.curveTo(a2[0], a2[1], d[0] + (a[0] - c[0]) * .25, d[1], d[0], d[1]); cr.curveTo(d[0] - (a[0] - c[0]) * .25, d[1], c2[0], c2[1], c[0], c[1]); cr.closePath(); cr.fill();
-            const t = hp(22, 0, -9.4 - o * 1.05);
-            cr.setSourceRGB(...coat.nose); cr.save(); cr.translate(t[0], t[1]); cr.scale(1, .7); cr.arc(0, 0, max(.1, 2.3 * m), 0, TAU); cr.restore(); cr.fill();
+export function drawCat(cr_, pose, coat) {
+    cr = cr_;
+    const pal = palette(coat), {base, mark, belly, line, outline, pattern} = coat;
+    const sit = smooth(0, 1, pose.sit), nap = smooth(0, 1, pose.nap), mv = clamp(pose.moving) * (1 - sit), run = smooth(0, 1, pose.run) * mv;
+    const breath = sin(pose.t * 2.1), sway = sin(pose.t * 1.6), ph = pose.stride * TAU;
+
+    // --- one-shots ---
+    const rw = clamp(pose.roll), down = bump(0, .16, .84, 1, rw), onBack = bump(.3, .4, .6, .7, rw);
+    const phi = PI * (smooth(.08, .4, rw) + smooth(.6, .92, rw)) + .16 * onBack * sin((rw - .34) * 44), bellyUp = (1 - cos(phi)) / 2;
+    const stw = clamp(pose.stretch), st = bump(0, .36, .6, 1, stw) * (1 - nap);
+    const w = clamp(pose.swat), wind = bump(0, .2, .26, .4, w), hit = smooth(.27, .4, w) ** 2 * (1 - smooth(.55, .95, w));
+
+    // --- skeleton ---
+    let K = blendPose(blendPose(STAND, RUN, run), SIT, sit);
+    K = blendPose(blendPose(blendPose(K, NAP, nap), STRETCH, st), ROLL, down);
+
+    // asleep it settles facing the viewer's side of the desk, so the curl and the face always read
+    const yaw = pose.yaw + nap * wrap(HALF - .75 * cos(pose.yaw) - pose.yaw);
+    cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
+
+    const bob = mv * lerp(1.6 * sin(2 * ph + .6), 6 * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
+    const pitch = mv * run * 7 * sin(ph) - 7 * hit + 3 * wind, lean = 6 * hit - 3 * wind;
+    const body = spline(K.body, 7).map(([f, s, u, r]) => {
+        const e = (f + 8) / 30;
+        return {f: f + lean * clamp(e + .3), s, u: u + bob + pitch * e, r: r * (1 + .012 * breath)};
+    });
+    const BR = body.map(b => b.r), BP = body.map(b => place(b.f, b.s, b.u)), nb = BP.length - 1;
+
+    // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
+    const hw = yaw + pose.headYaw * .87 * (1 - nap) * (1 - down * .6);
+    const hyaw = hw + (.7 - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
+    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .3 * hit + .12 * wind;
+    const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1;
+    const H = place(K.head[0] + mv * run * 2 * cos(ph) + lean, K.head[1] + pose.headYaw * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2);
+    const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
+    const wdir = (f, s, u) => {        // head-local direction to screen
+        const F = f * c1 - u * s1, V = f * s1 + u * c1, S = s * c2 - V * s2, U = s * s2 + V * c2, Y = F * s3 + S * c3;
+        return [F * c3 - S * s3, Y * SE - U * CE, Y * CE + U * SE];
+    };
+    const HF = wdir(1, 0, 0), HS = wdir(0, 1, 0), HU = wdir(0, 0, 1);
+    const hp = (f, s, u, r = 0) => [H[0] + HF[0] * f + HS[0] * s + HU[0] * u, H[1] + HF[1] * f + HS[1] * s + HU[1] * u, H[2] + HF[2] * f + HS[2] * s + HU[2] * u, r];
+    const RF = 25, RS = 29.5, RU = 24, MR = [9.5, 11.5, 8.5];
+    const skull = surface(H, HF, HS, HU, RF, RS, RU), mz = hp(18.5, 0, -8.5), snout = surface(mz, HF, HS, HU, ...MR);
+    const headE = [ell(H, sc(HF, RF), sc(HS, RS), sc(HU, RU))], muzE = [ell(mz, sc(HF, MR[0]), sc(HS, MR[1]), sc(HU, MR[2]))];
+    for (const s of [1, -1]) headE.push(ell(hp(5, 14.5 * s, -6), sc(HF, 16), sc(HS, 16.5), sc(HU, 13.5)));
+    const headPath = (e = 0, ox = 0, oy = 0) => { blob(headE, e, 1, ox, oy); blob(muzE, e, 2, ox, oy); };
+
+    // --- ears: a cone from an oval base to a rounded tip, plus the hollow on its front face ---
+    const earBack = clamp(clamp(-pose.ears) + nap * .15 + wind * .3), earUp = clamp(pose.ears), side = c3 * c3;
+    const ears = [1, -1].map(s => {
+        const a = [0, s * lerp(15.5, 12.5, side), lerp(14, 16, side)], b = [-2, s * lerp(12.5, 11.5, side), -7];
+        const tip = [-2 - 14 * earBack + 2 * earUp, s * (lerp(23.5, 15.5, side) + 9 * earBack - 2 * earUp), lerp(37, 40, side) - 15 * earBack + 3.5 * earUp];
+        const on = (k, x, z, r) => hp(lerp(a[0], tip[0], k) + b[0] * x + 7 * z, lerp(a[1], tip[1], k) + b[1] * x, lerp(a[2], tip[2], k) + b[2] * x, r);
+        const P = [hp(...tip, 2.6)]; P[0][4] = 1;
+        for (const [k, z] of [[0, 1], [.36, .86], [.7, .5]]) for (let i = 0; i < 8; i++) { const q = on(k, cos(i / 8 * TAU) * z, sin(i / 8 * TAU) * z, .6); q[4] = min(1, k * 3.6 - .6); P.push(q); }
+        const v = [tip[0] - a[0], tip[1] - a[1], tip[2] - a[2]];
+        const n = [v[2] * b[1] * s - v[1] * b[2] * s, v[0] * b[2] * s - v[2] * b[0] * s, v[1] * b[0] * s - v[0] * b[1] * s];
+        const nd = (n[0] * HF[2] + n[1] * HS[2] + n[2] * HU[2]) / hypot(...n);
+        const I = [[-.6, .24], [0, .2], [.6, .24], [.5, .48], [.1, .8], [-.1, .8], [-.5, .48]].map(([x, k]) => on(k, x, .75 * (1 - k)));
+        return {s, P, I, vis: smooth(.02, .3, nd), base: hp(...a), T: P[0], front: skull.facing(-.1, s * .62, .78) > 0};
+    });
+
+    // --- legs ---
+    const legs = [], still = (1 - down) * (1 - st), foldS = sit * (1 - nap) * (1 - down);
+    for (const front of [1, 0]) for (const s of [1, -1]) {
+        const hip = K[front ? 'fhip' : 'hhip'], paw = K[front ? 'fpaw' : 'hpaw'];
+        const o = (front ? .25 : 0) + (s > 0 ? 0 : .5), oR = (front ? .52 : 0) + (s > 0 ? 0 : .12);
+        const [df, up] = foot(pose.stride + lerp(o, oR, run), lerp(.6, .42, run), lerp(11, 24, run) * mv * still, lerp(9, 12, run) * mv * still);
+        const side = lerp(s, 1, nap), L = {front, s, lift: up};
+        const h = [hip[0] + (front ? lean : 0), hip[1] * side, hip[2] + bob + pitch * (hip[0] + 8) / 30];
+        // on its back the paws stand up, curl over and paddle a little; going over they are tucked in
+        const kick = down * bellyUp, wave = kick * 4 * sin(rw * 40 + (front ? 0 : 2) + (s > 0 ? 0 : 1.7));
+        const p = [paw[0] + df + wave, paw[1] * side, lerp(paw[2] + up, lerp(2, paw[2], bellyUp), down)];
+        let raise = 0;
+        if (front && s === (pose.swatSide >= 0 ? 1 : -1) && w > 0 && w < 1) {
+            const live = (1 - nap) * still, slam = smooth(.26, .4, w) ** 1.6, back = bump(.56, .74, .8, 1, w), out = smooth(.27, .4, w) * (1 - smooth(.58, 1, w));
+            raise = smooth(0, .22, w) * (1 - slam);
+            const R = [lerp(35, 31, sit), s * 21, lerp(46, 54, sit)], G = [lerp(53, 47, sit), s * 7, 0];
+            for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * out * (1 - raise));
+            p[2] += live * back * 9;
+            raise *= live; L.lift += 14 * raise;
+            L.over = smooth(-.35, .1, sy) * live; L.raise = raise;
         }
-        cr.setSourceRGB(...C.face); cr.setLineWidth(1.25); cr.setLineCap(Cairo.LineCap.ROUND);
-        const w1 = hp(22.2, 4.6, -9.6), w2 = hp(22.2, -4.6, -9.6), v1 = hp(23, 2.6, -11.6), v2 = hp(23, -2.6, -11.6), c0 = hp(23.6, 0, -8.8);
-        cr.moveTo(w1[0], w1[1]); cr.curveTo(v1[0], v1[1], v1[0], v1[1], c0[0], c0[1]); cr.curveTo(v2[0], v2[1], v2[0], v2[1], w2[0], w2[1]); cr.stroke();
-        cr.setSourceRGB(...coat.nose);
-        cr.moveTo(l[0], l[1]); cr.curveTo(n[0], n[1] - 2.2, n[0], n[1] - 2.2, r[0], r[1]); cr.curveTo(r[0], r[1] + 1.4, b[0], b[1], b[0], b[1]); cr.curveTo(b[0], b[1], l[0], l[1] + 1.4, l[0], l[1]); cr.fill();
+        const a = [p[0] - (front ? 1.5 : 3.5), p[1], p[2] + 9 * (1 - 2 * kick)];
+        const m = [lerp(h[0], a[0], .5) + (front ? -2 : lerp(0, 6, foldS)), lerp(h[1], a[1], .5) + (front ? 0 : 3 * foldS * s), lerp(h[2], a[2], .5) + (front ? -9 * raise : 3 * foldS)];
+        const r0 = front ? 10 : lerp(14, 16, foldS), r1 = front ? 8.4 : lerp(10.8, 13, foldS), r2 = front ? 7.4 : 7.6;
+        const pts = spline([[...h, r0], [...m, r1], [...a, r2]], 5);
+        L.P = pts.map(q => place(q[0], q[1], q[2])); L.R = pts.map(q => q[3]);
+        L.paw = place(p[0] + 3, p[1], p[2] + 6 * (1 - 2 * kick));
+        const tilt = -.5 * clamp(L.lift / 12) - 1.0 * kick + .9 * raise;
+        L.pF = dir(cos(tilt), 0, sin(tilt)); L.pS = dir(0, 1, 0); L.pU = dir(-sin(tilt), 0, cos(tilt));
+        L.E = [ell(L.paw, sc(L.pF, 10), sc(L.pS, 8.8), sc(L.pU, 6.8))];
+        // how much of the leg shows in front of the body, paw first
+        const q = dir(front ? 9 : -3, s * 11, lerp(-6, -22, kick));
+        L.near = smooth(-5, -1.2, q[2]) * (1 - nap);
+        L.depth = place(front ? 16 : -28, s * 11, 0)[2];
+        L.path = (e = 0, from = 0) => { tube(L.P, L.R, e, from); blob(L.E, e, 2); };
+        legs.push(L);
     }
-}
-/** Projected ellipsoid. */
-function disc(cr, f, s, u, a, b, c) {
-    hull(tmpHull, [ball(f, s, u, a, b, c)]); traceConvex(cr, tmpHull); cr.fill();
-}
-const tmpHull = convex();
+    legs.sort((a, b) => a.depth - b.depth);
 
-const EN = 12;
-function eye(cr, sd, blink, p, coat, C) {
-    // eye disc tangent to the skull
-    const az = .5 * sd, el = -.02, A = 6.7, B = 7.2;
-    const nf = cos(el) * cos(az), ns = cos(el) * sin(az), nu = sin(el);
-    const cf = -1 + 21.2 * nf, cs = 23.4 * ns, cu = 1 + 19.5 * nu;
-    const face = nf * HF[2] + ns * HS[2] + nu * HU[2];
-    if (face <= .02) return;
-    const c = hp(cf, cs, cu);
-    // axes: r points away from the nose, v up
-    const rf = -sin(az) * sd * .9, rs = cos(az) * sd, k = 1 / hypot(rf, rs), slant = .1;
-    const ax = (rf * HF[0] + rs * HS[0]) * k + slant * HU[0], ay = (rf * HF[1] + rs * HS[1]) * k + slant * HU[1];
-    const bx = HU[0], by = HU[1];
-    const at = (x, y) => [c[0] + ax * x * A + bx * y * B, c[1] + ay * x * A + by * y * B];
-    const top = .82 - .14 * max(0, -p.ears), shut = x => -.32 + .3 * x * x;
-    const hi = x => lerp(top * sqrt(max(0, 1 - x * x * x * x)), shut(x), blink), lo = x => lerp(-sqrt(max(0, 1 - x * x)), shut(x), blink);
-    if (blink < .93) {
-        const ring = (xm, g, ym) => {
-            for (let i = 0; i <= 2 * EN; i++) {
-                const a = PI - i / EN * PI, x = cos(a) * xm;
-                const y = i <= EN ? hi(x / xm * 1) : lo(x / xm * 1);
-                const q = at(x + g, y * ym);
-                if (i) cr.lineTo(q[0], q[1]); else cr.moveTo(q[0], q[1]);
-            }
-            cr.closePath();
-        };
-        cr.setSourceRGB(...C.rim); ring(1.13, 0, 1.13); cr.fill();
-        cr.setSourceRGB(...coat.eye); ring(1, 0, 1); cr.fill();
-        // pupil, clipped by the lids
-        const gaze = clamp(p.headYaw, -1, 1) * .1 * sd - .08, pw = .56, ph = .84;
-        cr.setSourceRGB(...C.pupil);
-        for (let i = 0; i <= 2 * EN; i++) {
-            const a = PI - i / EN * PI, x = cos(a), y = ph * sin(a), X = x * pw + gaze;
-            const q = at(X, clamp(y, lo(X) * .96, hi(X) * .96));
-            if (i) cr.lineTo(q[0], q[1]); else cr.moveTo(q[0], q[1]);
+    // --- tail ---
+    const NT = 11, tw = pose.tail + sway * .28 * (1 - mv * .4) + mv * .35 * sin(ph + .8);
+    const TS = spline(K.tail.map(([f, s, u, r], i) => {
+        const e = (i / 4) ** 1.3 * (1 - .85 * nap) * (1 - .6 * sit);
+        return [f, s + tw * 20 * e, u + bob * (1 - i / 5) * (1 - sit) + mv * run * 6 * sin(ph - i * .6) * i / 4, r];
+    }), NT), TR = TS.map(q => q[3]);
+    // the tail stays on the ground while the body rolls, so it follows the roll only at its root
+    const TP = TS.map((q, i) => {
+        const A = place(q[0], q[1], q[2]), e = smooth(0, .5, i / NT) * down;
+        if (!e) return A;
+        const c = cp, d = sp; cp = 1; sp = 0; const B = place(q[0], q[1], q[2]); cp = c; sp = d;
+        return lerpN(A, B, e);
+    });
+    // the stretches of it that are nearer than the rump; the cuts land where the tail is clear of the body
+    const runs = [];
+    {
+        const hub = K.body[0], hy = hub[0] * sy + hub[1] * cy, g = TS.map(q => lerp(q[0] * sy + q[1] * cy - hy - 4, 9, nap));
+        let a = g[0] > 0 ? 0 : -1;
+        for (let i = 1; i <= NT; i++) {
+            if (g[i] > 0 && g[i - 1] <= 0) a = i - g[i] / (g[i] - g[i - 1]);
+            if (g[i] <= 0 && g[i - 1] > 0) { runs.push([a, i - 1 + g[i - 1] / (g[i - 1] - g[i])]); a = -1; }
         }
-        cr.closePath(); cr.fill();
-        const open = 1 - smooth(.25, .6, blink);
-        if (open > .05) {
-            cr.setSourceRGBA(1, 1, 1, .95 * open);
-            const sx = sqrt(abs(ax * by - ay * bx));
-            const g = at(gaze, .36); cr.arc(g[0] - 1.7 * sx, g[1], 2.05 * sx, 0, TAU); cr.fill();
-            const g2 = at(gaze, -.42); cr.arc(g2[0] + 1.7 * sx, g2[1], 1.05 * sx, 0, TAU); cr.fill();
-        }
+        if (a >= 0) runs.push([a, NT]);
     }
-    if (blink > .6) {
-        cr.setSourceRGBA(...C.lid, smooth(.6, .93, blink)); cr.setLineWidth(1.7); cr.setLineCap(Cairo.LineCap.ROUND);
-        const a = at(-.95, shut(.95)), b = at(-.4, shut(0) - .13), d = at(.4, shut(0) - .13), e = at(.95, shut(.95));
-        cr.moveTo(a[0], a[1]); cr.curveTo(b[0], b[1], d[0], d[1], e[0], e[1]); cr.stroke();
-    }
-}
 
-// ---- colours that follow from a coat -------------------------------------------------
-const palette = new WeakMap();
-function colours(coat) {
-    let C = palette.get(coat);
-    if (!C) {
-        const dark = lum(coat.base) < .3;
-        C = {
-            dark,
-            inner: dark ? mix(coat.nose, coat.base, .25) : mix(coat.nose, coat.base, .25),
-            muzzle: dark && coat.pattern === 'solid' ? coat.belly : coat.pattern === 'solid' ? null : coat.belly,
-            face: dark ? mix(coat.line, coat.outline, .25) : mix(coat.line, [.15, .1, .1], .45),
-            lid: dark ? mix(coat.line, coat.outline, .5) : mix(coat.line, [.15, .1, .1], .6),
-            rim: dark ? mix(coat.base, [0, 0, 0], .5) : mix(coat.line, [.1, .07, .08], .72),
-            pupil: [.06, .05, .08], gape: [.42, .14, .18],
-        };
-        palette.set(coat, C);
-    }
-    return C;
-}
+    // --- body surface: t = place along the spine 0..1, a = angle from the spine line, PI = belly ---
+    const ring = body.map((b, i) => {
+        const p = body[max(0, i - 1)], n = body[min(nb, i + 1)], T = [n.f - p.f, n.s - p.s, n.u - p.u], l = hypot(...T) || 1;
+        T[0] /= l; T[1] /= l; T[2] /= l;
+        const k = T[2] - .3 * T[0], U = [-.3 - k * T[0], -k * T[1], 1 - k * T[2]], m = hypot(...U); U[0] /= m; U[1] /= m; U[2] /= m;
+        return {U: dir(...U), S: dir(U[1] * T[2] - U[2] * T[1], U[2] * T[0] - U[0] * T[2], U[0] * T[1] - U[1] * T[0])};
+    });
+    const skin = t => {                 // the cross-section at t
+        t = clamp(t) * nb;
+        const i = min(nb - 1, floor(t)), e = t - i, U = lerpN(ring[i].U, ring[i + 1].U, e), S = lerpN(ring[i].S, ring[i + 1].S, e), c = at(BP, t), r = atR(BR, t), mid = atan2(S[2], U[2]);
+        const pt = a => { const x = cos(a) * U[0] + sin(a) * S[0], y = cos(a) * U[1] + sin(a) * S[1]; return [c[0] + x * r, c[1] + y * r]; };
+        // the visible part of the arc [a - h, a + h]
+        const span = (a, h) => { const q = wrap(a - mid); return [mid + clamp(q - h, -HALF, HALF), mid + clamp(q + h, -HALF, HALF)]; };
+        return {pt, span};
+    };
 
-export function drawCat(cr, pose, coat) {
-    const p = pose, C = colours(coat);
-    solve(p);
-    hull(skull, SKULL); hull(muzzle, MUZZLE); solveEars(clamp(p.ears - .55 * p.run * p.moving - .5 * p.nap * 0, -1, 1));
-    buildField();
+    // ================= paint =================
     cr.save();
-    cr.setAntialias(Cairo.Antialias.GOOD);
+    cr.setLineJoin(Cairo.LineJoin.ROUND); cr.setLineCap(Cairo.LineCap.ROUND);
 
-    // sticker
-    cells(gx0, gy0, gx0 + gw * CELL, gy0 + gh * CELL, 0);
-    contour(FU, EDGE, sheet); cr.setSourceRGB(...coat.outline); trace(cr, sheet); cr.fill();
-    contour(FU, 0, sheet); cr.setSourceRGB(...coat.base); trace(cr, sheet); cr.fill();
+    {   // ground shadow
+        cr.save();
+        const len = lerp(lerp(46, 34, sit), 44, nap), wid = lerp(26, 38, nap), cf = lerp(-3, 6, nap);
+        const E = ell([0, 0], [cy * len, sy * SE * len], [-sy * wid, cy * SE * wid], [0, 0]);
+        const tr = (E[2] + E[3]) / 2, de = hypot((E[2] - E[3]) / 2, E[4]);
+        cr.translate(cy * cf, sy * SE * cf + 3);
+        cr.rotate(.5 * atan2(2 * E[4], E[2] - E[3])); cr.scale(sqrt(tr + de), sqrt(max(tr - de, 1)));
+        const g = new Cairo.RadialGradient(0, 0, 0, 0, 0, 1.12);
+        g.addColorStopRGBA(0, 0, 0, .04, .34); g.addColorStopRGBA(.62, 0, 0, .04, .24); g.addColorStopRGBA(1, 0, 0, .04, 0);
+        cr.setSource(g); cr.arc(0, 0, 1.12, 0, TAU); cr.fill();
+        cr.restore();
+    }
 
-    paintHead(cr, p, coat, C);
+    // sticker edge: every part inflated. Same opaque colour, so separate fills merge, and cost half of one big union
+    tube(TP, TR, EDGE); fill(outline);
+    for (const L of legs) { L.path(EDGE); fill(outline); }
+    tube(BP, BR, EDGE); fill(outline);
+    headPath(EDGE); fill(outline);
+    for (const e of ears) { wrapPoints(e.P, EDGE); fill(outline); }
 
-    // contour lines
-    cr.setSourceRGB(...coat.line);
-    edges(cr, body, 2, 9, 1);
-    for (let l = 0; l < 4; l++) edges(cr, legs[l], -1, 7, 1);
-    edges(cr, tail, 0, 6, 1);
-    for (let i = 0; i < ND; i++) skull.w[i] = strength(skull, skull.x[i], skull.y[i], hdp, 0, 9);
-    ink(cr, skull.x, skull.y, skull.w, 0, ND, true, LINE);
-    cr.fill();
+    const tailC = pattern === 'siamese' ? mark : pattern === 'calico' ? belly : base;
+    const paintTail = (a, b, front) => {
+        const cut = front ? 1.2 : 0;
+        if (!front || b - a > 2.6) tube(TP, TR, LW, a + (front && a === 0 ? 2.2 : cut), b === NT ? NT : b - cut); fill(line);
+        tube(TP, TR, 0, a, b); fill(tailC);
+        const band = (x, y, c) => { x = max(x, a); y = min(y, b); if (y > x) { tube(TP, TR, 0, x, y); fill(c); } };
+        if (pattern === 'tabby') {
+            const arc = x => {             // near half of the cross-section at x
+                const c = at(TP, x), p = at(TP, max(0, x - .4)), q = at(TP, min(NT, x + .4)), T = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = hypot(...T) || 1, m = hypot(T[0], T[1]) || 1e-3, r = atR(TR, x), k = T[2] / l, P = [];
+                for (let i = 0; i <= 6; i++) { const u = cos(PI * i / 6) * r / m, v = -sin(PI * i / 6) * k * r / m; P.push([c[0] - T[1] * u + T[0] * v, c[1] + T[0] * u + T[1] * v]); }
+                return P;
+            };
+            for (const i of [2.4, 4.6, 6.8]) if (i > a && i + 1 < b) poly(arc(i).concat(arc(i + 1).reverse()));
+            fill(mark); band(9.4, NT, mark);
+        }
+        if (pattern === 'tuxedo') band(9, NT, belly);
+        if (pattern === 'calico') band(5, NT, mark);
+    };
+    const paintLeg = (L, over, from, a = 1) => {
+        const n = L.P.length - 1, c = mix(pal.far, base, over && L.raise ? 1 : smooth(0, .3, L.near));
+        L.path(LW, over ? min(max(from + .4, 1.6), n - .1) : 0);
+        if (over && !L.front && foldS > 0) {      // the haunch of a sitting cat: its shape slid forward leaves a tapering curve
+            const d = dir(.75, 0, .65), k = foldS * LW * 1.1;
+            cr.translate(d[0] * k, d[1] * k); L.path(0, from); cr.translate(-d[0] * k, -d[1] * k);
+        }
+        fill(line, a);
+        L.path(0, from); fill(c, a);
+        if (pal.paw !== base) {
+            L.path(0, max(3.2, from)); fill(mix(pal.paw, line, .22 * (1 - L.near)), a);
+            // seen from behind, a folded leg hides its own sock
+            const A = L.P[0], B = L.P[n], k = smooth(17, 8, hypot(A[0] - B[0], A[1] - B[1])) * smooth(4, 12, (A[1] - B[1]) * SE + (A[2] - B[2]) * CE);
+            if (k > 0 && from < 1) { tube(L.P, L.R.map(r => r * k), 0, from, 3.2); fill(c, a); }
+        }
+        const T = surface(L.paw, L.pF, L.pS, L.pU, 10, 8.8, 6.8);
+        for (const x of [-.34, .34]) {
+            const v = T.facing(1, x, .1);
+            if (v > .1) { trace([T.on(1, x, -.35), T.on(1, x, .02), T.on(.86, x, .42)]); stroke(line, 1.5, a * smooth(.1, .4, v)); }
+        }
+    };
+    paintTail(0, NT, false);
+    headPath(LW); fill(line);
+    for (const L of legs) if (L.near < 1) paintLeg(L, false, 0);
+    tube(BP, BR, LW); fill(line);
+    tube(BP, BR); fill(base);
+
+    // coat on the body
+    {
+        const A = [], B = [];
+        for (let i = 0; i <= 10; i++) { const x = skin(i / 10), [p, q] = x.span(PI, lerp(.7, 1, i / 10) * sqrt(min(1, i / 3))); A.push(x.pt(p)); B.push(x.pt(q)); }
+        poly(A.concat(B.reverse())); fill(pal.bib);
+        if (pattern === 'tabby') for (const [t, wd, len] of [[.1, .032, 1.0], [.26, .038, 1.4], [.42, .038, 1.5], [.58, .038, 1.4], [.74, .032, 1.15]]) {
+            const [p, q] = skin(t).span(0, len), P = [], Q = [];
+            if (q - p < .05) continue;
+            for (let i = 0; i <= 10; i++) { const a = lerp(p, q, i / 10), z = wrap(a) / len, h = wd * sqrt(max(0, 1 - z * z)) + .003, m = t - .06 * abs(z); P.push(skin(m - h).pt(a)); Q.push(skin(m + h).pt(a)); }
+            poly(P.concat(Q.reverse())); fill(mark);
+        }
+        if (pattern === 'calico') for (const [t, a, rt, ra, c] of [[.2, .5, .2, .8, mark], [.55, -.55, .17, .75, belly], [.84, .75, .1, .5, mark], [.06, -1.0, .1, .6, belly]]) {
+            const P = [], Q = [];
+            for (let i = 0; i <= 10; i++) { const z = -cos(PI * i / 10), x = skin(t + rt * z), [p, q] = x.span(a + .12 * sin(3 * z + t * 9), ra * sqrt(max(0, 1 - z * z))); P.push(x.pt(p)); Q.push(x.pt(q)); }
+            poly(P.concat(Q.reverse())); fill(c);
+        }
+    }
+    for (const L of legs) if (L.near > 0) paintLeg(L, true, (1 - L.near) * (L.P.length - 1.5));
+
+    // ears and head; an ear whose root faces the viewer sits on the head, the other peeks out from behind
+    const paintEar = e => {
+        const c = pattern === 'siamese' ? mark : pattern === 'calico' ? (e.s > 0 ? mark : belly) : base;
+        wrapPoints(e.P, LW, e.front); fill(line);
+        wrapPoints(e.P); fill(c);
+        if (e.vis > 0) { poly(e.I); fill(pal.inner, e.vis); }
+    };
+    for (const e of ears) if (!e.front) paintEar(e);
+    // the jaw line over the body: the head shape slid towards the chin, so it tapers away at the nape
+    const nape = hp(-12, 0, 16), chin = hp(4, 0, -20), jl = max(12, hypot(chin[0] - nape[0], chin[1] - nape[1])) / LW * 1.15;
+    headPath(.2, (chin[0] - nape[0]) / jl, (chin[1] - nape[1]) / jl); fill(line);
+    headPath(); fill(base);
+
+    // coat on the face
+    const facing = HF[2];
+    if (pattern !== 'solid') {
+        cr.save(); headPath(); cr.clip();
+        const face = (Q, c) => { poly(skull.patch(Q)); fill(c); };
+        const patch = (Q, c) => face(spline(Q, 28, true), c);
+        const lens = (f0, s0, u0, f1, s1, u1, wd) => {   // tapered stroke between two directions
+            const A = [], B = [], n = [u0 * s1 - s0 * u1, f0 * u1 - u0 * f1, s0 * f1 - f0 * s1], l = hypot(...n) || 1;
+            for (let i = 0; i <= 8; i++) {
+                const k = i / 8, h = wd * 1.6 * k ** .7 * (1 - k) ** .4 / l, q = [lerp(f0, f1, k), lerp(s0, s1, k), lerp(u0, u1, k)], z = hypot(...q);
+                A.push([q[0] / z + n[0] * h, q[1] / z + n[1] * h, q[2] / z + n[2] * h]); B.push([q[0] / z - n[0] * h, q[1] / z - n[1] * h, q[2] / z - n[2] * h]);
+            }
+            face(A.concat(B.reverse()), mark);
+        };
+        if (pattern === 'tabby') {
+            lens(.8, 0, .46, -.8, 0, .7, .085);
+            for (const s of [1, -1]) { lens(.78, .2 * s, .56, -.85, .5 * s, .45, .07); lens(.42, .95 * s, -.02, -.25, .95 * s, .12, .06); lens(.42, .95 * s, -.3, -.25, .95 * s, -.25, .06); }
+        }
+        if (pattern === 'tuxedo') patch([[1, 0, .55], [1, .1, .15], [1, .42, -.25], [.6, .62, -.6], [.2, .4, -1], [.2, -.4, -1], [.6, -.62, -.6], [1, -.42, -.25], [1, -.1, .15]], belly);
+        if (pattern === 'siamese') patch([[.9, 0, .5], [.9, .45, .32], [.8, .72, -.1], [.6, .6, -.6], [.5, 0, -.85], [.6, -.6, -.6], [.8, -.72, -.1], [.9, -.45, .32]], mark);
+        if (pattern === 'calico') {
+            patch([[1, .06, .25], [.9, .4, -.2], [.6, .9, -.15], [.1, 1, .2], [-.2, .8, .6], [-.1, .35, 1], [.45, .1, 1], [.85, .02, .65]], mark);
+            patch([[.7, -.3, .8], [.55, -.8, .45], [.1, -1, .25], [-.5, -.8, .4], [-.7, -.2, .9], [.1, -.12, 1]], belly);
+        }
+        cr.restore();
+    }
+
+    for (const e of ears) if (e.front) paintEar(e);
+
+    // muzzle
+    if (facing > 0) { blob(muzE, 0, 2); fill(pal.muzzle, smooth(0, .2, facing)); }
+    // eyes: the upper lid comes down over a fixed iris
+    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap));
+    const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
+    for (const s of [1, -1]) {
+        const E = skull.frame(s * .47, 0), show = smooth(.17, .28, E.facing);
+        if (show <= 0) continue;
+        const disc = (x0, y0, rx, ry, n, m = 1) => {
+            const P = [];
+            for (let i = 0; i < n; i++) { const x = x0 + rx * cos(i / n * TAU), y = y0 + ry * sin(i / n * TAU), z = clamp(x / m, -1, 1); P.push(E.at(.32 * x, .385 * clamp(y, m * low(z), max(m * low(z), m * lid(z) - droop * s * z)))); }
+            poly(P);
+        };
+        if (blink < .97) {
+            disc(0, 0, 1.1, 1.1, 24, 1.1); fill(pal.ring, show);
+            disc(0, 0, .97, .97, 24); fill(coat.eye, show);
+            disc(0, .03, .66, .8, 20); fill(pal.pupil, show);
+            disc(-.28, .4, .3, .28, 12); fill(pal.white, show);
+            disc(.3, -.42, .15, .14, 10); fill(pal.white, show * .85);
+        }
+        if (blink > 0) { const P = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(.33 * x, .385 * max(low(x), lid(x) - droop * s * x))); } trace(P); stroke(pal.lid, 2.4, show * smooth(.55, .95, blink)); }
+    }
+    // nose and mouth
+    if (snout.facing(1, 0, .3) > .02) {
+        const open = max(clamp(pose.mouth), .5 * onBack);
+        if (open > .02) {
+            const P = [], Q = [];
+            for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; P.push(snout.on(1, .42 * cos(a) * (.6 + .4 * open), -.12 - .55 * open + .62 * open * sin(a))); Q.push(snout.on(1, .26 * cos(a), -.12 - .85 * open + .3 * open * sin(a))); }
+            poly(P); cr.setLineWidth(1.5); ink(pal.ring); cr.strokePreserve(); fill(pal.mouthIn);
+            poly(Q); fill(pal.tongue);
+        }
+        poly([snout.on(1, -.34, .62), snout.on(1, 0, .68), snout.on(1, .34, .62), snout.on(1, .1, .3), snout.on(1, -.1, .3)]);
+        cr.setLineWidth(1.6); ink(coat.nose); cr.fillPreserve(); cr.stroke();
+        trace([snout.on(1, 0, .3), snout.on(1, 0, 0)]);
+        for (const s of [1, -1]) trace([snout.on(1, 0, 0), snout.on(1, s * .16, -.16), snout.on(1, s * .36, -.14), snout.on(1, s * .5, .04)]);
+        stroke(pal.mouth, 1.5);
+    }
+    // a raised paw comes in front of the face, paw first
+    for (const L of legs) if (L.over > 0 && L.raise > .2) paintLeg(L, true, lerp(L.P.length - 2.4, 1.6, smooth(.2, .7, L.raise)), L.over);
+    for (const [a, b] of runs) paintTail(a, b, true);
     cr.restore();
 }

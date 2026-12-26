@@ -3,6 +3,8 @@
 Your mouse pointer becomes a red laser dot, and a small cat chases it around the desktop.
 It is a GNOME Shell extension for GNOME 50, and works on Wayland.
 
+![The seven coats](docs/coats.png)
+
 ## Install
 
     ./install.sh
