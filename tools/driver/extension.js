@@ -105,6 +105,11 @@ export default class Driver extends Extension {
         // The first event of a new virtual mouse lands on the screen edge; the next ones are right.
         await move(300, 300, 100);
         await sleep(400);
+        // That edge may have been the hot corner, which opens the overview.
+        for (let i = 0; i < 6 && Main.overview.visible; i++) {
+            Main.overview.hide();
+            await sleep(600);
+        }
         ok(overlay()?._cat.visible && overlay()._dot.visible, 'cat and dot are on screen');
         ok(!tracker.get_pointer_visible(), 'the real pointer is hidden');
 
@@ -167,9 +172,11 @@ export default class Driver extends Extension {
                 await move(1180, 420, 90);
                 await move(1300, 420, 90);
             }
-            ok(pose().roll > 0, 'shaking: roll');
-            await sleep(500);
-            await shot('d-roll');
+            ok(overlay()._brain._spin > 0 || pose().roll > 0, 'shaking: runs in circles');
+            await sleep(1900);
+            ok(pose().roll === 0.5 && pose().dizzy === 1, '  and lies there dizzy');
+            await shot('d-dizzy');
+            await sleep(2600);
             await move(800, 330, 300);
             await sleep(500);
             await move(800, 580, 250);
@@ -285,6 +292,68 @@ export default class Driver extends Extension {
             await sleep(300);
             ok(tracker.get_pointer_visible() && global.stage.get_n_children() === children - 2 && !Main.panel.statusArea[UUID],
                 'disabled: pointer restored, no leftovers');
+        };
+
+        // The dot stands in for the arrow only; every other shape is the real pointer.
+        scenarios.shapes = async () => {
+            const app = Gio.Subprocess.new(['gjs', '-m', `${this.path}/client.js`], 0);
+            for (let i = 0; i < 40 && !global.get_window_actors().length; i++)
+                await sleep(150);
+            await sleep(600);
+            const win = global.get_window_actors()[0].meta_window;
+            win.move_frame(true, 450, 200);
+            await sleep(300);
+            const {x: fx, y: fy, width: fw, height: fh} = win.get_frame_rect();
+            const real = () => tracker.get_pointer_visible() && !overlay()._dot.visible && overlay()._cat.visible;
+            const hot = () => {
+                const s = tracker.get_sprite();
+                return `hot ${tracker.get_hot()} of ${s.get_width()}x${s.get_height()}`;
+            };
+            for (const [name, ex, ey] of [['right', fx + fw + 3, fy + fh / 2], ['bottom', fx + fw / 2, fy + fh + 3],
+                ['corner', fx + fw + 3, fy + fh + 3], ['left', fx - 3, fy + fh / 2]]) {
+                await move(ex, ey, 200);
+                await sleep(250);
+                ok(real(), `${name} edge: the real resize pointer shows (${hot()})`);
+                if (name === 'corner')
+                    await shot('n-resize');
+                await move(fx + 200, fy + 100, 150);
+                await sleep(250);
+                ok(!tracker.get_pointer_visible() && overlay()._dot.visible, `  and the dot is back inside (${hot()})`);
+            }
+            // Dragging the edge keeps the shape, and the window follows.
+            await move(fx + fw + 3, fy + fh / 2, 200);
+            await sleep(200);
+            press(Clutter.BUTTON_PRIMARY, true);
+            await sleep(100);
+            await move(fx + fw + 103, fy + fh / 2, 300);
+            await sleep(200);
+            ok(real() && win.get_frame_rect().width > fw + 50, `  and stays while resizing (${win.get_frame_rect().width - fw} px wider)`);
+            press(Clutter.BUTTON_PRIMARY, false);
+            await sleep(200);
+            app.force_exit();
+        };
+
+        scenarios.play = async () => {
+            await move(800, 500, 200);
+            await sleep(900);
+            for (let i = 0; i < 4; i++) {
+                await move(840, 500, 330);
+                await move(790, 500, 330);
+            }
+            ok(pose().happy > 0.9, 'slow strokes: happy');
+            await shot('o-happy');
+            await sleep(4600);
+            await shot('p-wash');
+            for (const dot of ['red', 'gold', 'white', 'match']) {
+                settings.set_string('dot', dot);
+                await sleep(120);
+                await shot(`q-dot-${dot}`);
+            }
+            ok(cat._dotMenu.label.text === 'Dot: Same as the cat', 'the dot menu follows the setting');
+            cat._indicator.menu.open();
+            cat._dotMenu.menu.open(false);
+            await sleep(500);
+            await shot('r-dot-menu');
         };
 
         // Cost of the cat while the pointer never rests, as the compositor sees it.

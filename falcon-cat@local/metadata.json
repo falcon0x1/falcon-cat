@@ -1,8 +1,8 @@
 {
     "uuid": "falcon-cat@local",
     "name": "Falcon Cat",
-    "description": "Turns the mouse pointer into a laser dot with a small cat chasing it. It walks where you point, swats when you click and naps when you stop.",
-    "version-name": "1.0",
+    "description": "Turns the mouse pointer into a dot with a small cat chasing it. It walks where you point, swats when you click and naps when you stop.",
+    "version-name": "1.1",
     "shell-version": ["50"],
     "settings-schema": "org.gnome.shell.extensions.falcon-cat"
 }

@@ -6,7 +6,7 @@
 // which is exact for circles, cones and ellipsoids, and several times cheaper than a wide stroke.
 import Cairo from 'cairo';
 
-export const EXTENT = {left: 104, right: 104, up: 122, down: 50};
+export const EXTENT = {left: 104, right: 104, up: 146, down: 50};
 
 const {PI, sin, cos, abs, min, max, sqrt, hypot, atan2, acos, floor} = Math;
 const TAU = PI * 2, HALF = PI / 2, CE = .829, SE = .559;           // camera elevation ~34 degrees
@@ -52,9 +52,9 @@ function palette(coat) {
 // ---------- projection state, rebuilt on every call ----------
 // local (f, s, u) -> body roll about the f axis at height AXIS -> yaw -> screen
 const AXIS = 22;
-let cr, cy, sy, cp, sp;
+let cr, cy, sy, cp, sp, air = 0;           // air = height of a leap; the shadow stays behind
 const place = (f, s, u) => {
-    const v = u - AXIS, S = s * cp - v * sp, U = AXIS + s * sp + v * cp, Y = f * sy + S * cy;
+    const v = u - AXIS, S = s * cp - v * sp, U = AXIS + s * sp + v * cp + air, Y = f * sy + S * cy;
     return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
 };
 const dir = (f, s, u) => {
@@ -224,6 +224,18 @@ const STRETCH = {
     fhip: [15, 10, 20], hhip: [-26, 10, 37], fpaw: [47, 11, 0], hpaw: [-28, 11.5, 0],
     tail: [[-36, 0, 54, 9], [-49, 0, 61, 7.8], [-56, 3, 75, 7.6], [-52, 8, 90, 7.4], [-42, 13, 96, 6.6]],
 };
+// low to the ground with the rump up, about to pounce
+const CROUCH = {
+    body: [[-26, 0, 36, 21], [-10, 0, 29, 20.5], [9, 0, 24, 19.5], [22, 0, 27, 15.5]], head: [33, 0, 43],
+    fhip: [15, 11, 20], hhip: [-25, 11, 28], fpaw: [25, 11.5, 0], hpaw: [-25, 13, 0],
+    tail: [[-39, 0, 36, 9], [-51, 0, 27, 7.8], [-63, 0, 20, 7.6], [-74, 0, 18, 7.4], [-83, 0, 23, 6.6]],
+};
+// in the air: reaching forward, hind legs trailing
+const LEAP = {
+    body: [[-31, 0, 35, 19.5], [-10, 0, 38, 19], [13, 0, 43, 19.5], [26, 0, 51, 16]], head: [39, 0, 65],
+    fhip: [20, 9, 33], hhip: [-30, 10, 28], fpaw: [44, 9, 17], hpaw: [-50, 10, 5],
+    tail: [[-43, 0, 40, 9], [-55, 0, 41, 7.8], [-66, 0, 46, 7.6], [-73, 0, 56, 7.4], [-74, 0, 69, 6.6]],
+};
 const blendPose = (a, b, k) => {
     if (k <= 0) return a;
     if (k >= 1) return b;
@@ -252,27 +264,35 @@ export function drawCat(cr_, pose, coat) {
     const stw = clamp(pose.stretch), st = bump(0, .36, .6, 1, stw) * (1 - nap);
     const w = clamp(pose.swat), wind = bump(0, .2, .26, .4, w), hit = smooth(.27, .4, w) ** 2 * (1 - smooth(.55, .95, w));
 
+    const hop = clamp(pose.hop), leap = bump(0, .3, .7, 1, hop);
+    const crouch = smooth(0, 1, pose.crouch) * (1 - sit), wag = crouch * 3.6 * sin(pose.t * 17);
+    const gr = clamp(pose.groom), grLive = sit * (1 - nap), wash = bump(0, .14, .82, 1, gr) * grLive, wipe = bump(.46, .58, .74, .86, gr) * grLive;
+    const rub = sin(pose.t * 8);
+    const happy = smooth(0, 1, pose.happy) * (1 - nap), dizzy = smooth(0, 1, pose.dizzy) * (1 - nap);
+
     // --- skeleton ---
     let K = blendPose(blendPose(STAND, RUN, run), SIT, sit);
+    K = blendPose(blendPose(K, CROUCH, crouch), LEAP, leap);
     K = blendPose(blendPose(blendPose(K, NAP, nap), STRETCH, st), ROLL, down);
 
     // asleep it settles facing the viewer's side of the desk, so the curl and the face always read
     const yaw = pose.yaw + nap * wrap(HALF - .75 * cos(pose.yaw) - pose.yaw);
     cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
 
-    const bob = mv * lerp(1.6 * sin(2 * ph + .6), 6 * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
+    air = 24 * sin(PI * hop) * (1 - down);
+    const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * lerp(1.6 * sin(2 * ph + .6), 6 * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
     const pitch = mv * run * 7 * sin(ph) - 7 * hit + 3 * wind, lean = 6 * hit - 3 * wind;
     const body = spline(K.body, 7).map(([f, s, u, r]) => {
         const e = (f + 8) / 30;
-        return {f: f + lean * clamp(e + .3), s, u: u + bob + pitch * e, r: r * (1 + .012 * breath)};
+        return {f: f + lean * clamp(e + .3), s: s + wag * clamp(.5 - e) + happy * 2.5 * sin(pose.t * 9) * (e - .1), u: u + bob + pitch * e, r: r * (1 + .012 * breath)};
     });
     const BR = body.map(b => b.r), BP = body.map(b => place(b.f, b.s, b.u)), nb = BP.length - 1;
 
     // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
     const hw = yaw + pose.headYaw * .87 * (1 - nap) * (1 - down * .6);
     const hyaw = hw + (.7 - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
-    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .3 * hit + .12 * wind;
-    const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1;
+    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .3 * hit + .12 * wind + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub;
+    const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + wipe * .22 * (pose.swatSide >= 0 ? 1 : -1);
     const H = place(K.head[0] + mv * run * 2 * cos(ph) + lean, K.head[1] + pose.headYaw * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2);
     const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
     const wdir = (f, s, u) => {        // head-local direction to screen
@@ -307,11 +327,11 @@ export function drawCat(cr_, pose, coat) {
     for (const front of [1, 0]) for (const s of [1, -1]) {
         const hip = K[front ? 'fhip' : 'hhip'], paw = K[front ? 'fpaw' : 'hpaw'];
         const o = (front ? .25 : 0) + (s > 0 ? 0 : .5), oR = (front ? .52 : 0) + (s > 0 ? 0 : .12);
-        const [df, up] = foot(pose.stride + lerp(o, oR, run), lerp(.6, .42, run), lerp(11, 24, run) * mv * still, lerp(9, 12, run) * mv * still);
+        const [df, up] = foot(pose.stride + lerp(o, oR, run), lerp(.6, .42, run), lerp(11, 24, run) * mv * still, lerp(9, 12, run) * mv * still * (1 - leap));
         const side = lerp(s, 1, nap), L = {front, s, lift: up};
-        const h = [hip[0] + (front ? lean : 0), hip[1] * side, hip[2] + bob + pitch * (hip[0] + 8) / 30];
+        const h = [hip[0] + (front ? lean : 0), hip[1] * side + (front ? 0 : wag), hip[2] + bob + pitch * (hip[0] + 8) / 30];
         // on its back the paws stand up, curl over and paddle a little; going over they are tucked in
-        const kick = down * bellyUp, wave = kick * 4 * sin(rw * 40 + (front ? 0 : 2) + (s > 0 ? 0 : 1.7));
+        const kick = down * bellyUp, wave = kick * 4 * sin(rw * 40 + (front ? 0 : 2) + (s > 0 ? 0 : 1.7)) + kick * dizzy * 3 * sin(pose.t * 5 + (front ? 0 : 2) + s);
         const p = [paw[0] + df + wave, paw[1] * side, lerp(paw[2] + up, lerp(2, paw[2], bellyUp), down)];
         let raise = 0;
         if (front && s === (pose.swatSide >= 0 ? 1 : -1) && w > 0 && w < 1) {
@@ -322,6 +342,13 @@ export function drawCat(cr_, pose, coat) {
             p[2] += live * back * 9;
             raise *= live; L.lift += 14 * raise;
             L.over = smooth(-.35, .1, sy) * live; L.raise = raise;
+        }
+        // washing: the paw goes to the mouth, then over the ear and back down the cheek
+        if (front && s === (pose.swatSide >= 0 ? 1 : -1) && wash > 0) {
+            const R = [lerp(36 + rub, 27, wipe), s * lerp(5, 17 + 2 * rub, wipe), lerp(56 + 3 * rub, 74 + 10 * rub, wipe)];
+            for (let i = 0; i < 3; i++) p[i] += wash * (R[i] - p[i]);
+            raise = max(raise, wash); L.lift += 14 * wash;
+            L.over = smooth(-.35, .1, sy); L.raise = raise;
         }
         const a = [p[0] - (front ? 1.5 : 3.5), p[1], p[2] + 9 * (1 - 2 * kick)];
         const m = [lerp(h[0], a[0], .5) + (front ? -2 : lerp(0, 6, foldS)), lerp(h[1], a[1], .5) + (front ? 0 : 3 * foldS * s), lerp(h[2], a[2], .5) + (front ? -9 * raise : 3 * foldS)];
@@ -392,6 +419,7 @@ export function drawCat(cr_, pose, coat) {
         const E = ell([0, 0], [cy * len, sy * SE * len], [-sy * wid, cy * SE * wid], [0, 0]);
         const tr = (E[2] + E[3]) / 2, de = hypot((E[2] - E[3]) / 2, E[4]);
         cr.translate(cy * cf, sy * SE * cf + 3);
+        if (air) cr.scale(1 - air * .008, 1 - air * .008);
         cr.rotate(.5 * atan2(2 * E[4], E[2] - E[3])); cr.scale(sqrt(tr + de), sqrt(max(tr - de, 1)));
         const g = new Cairo.RadialGradient(0, 0, 0, 0, 0, 1.12);
         g.addColorStopRGBA(0, 0, 0, .04, .34); g.addColorStopRGBA(.62, 0, 0, .04, .24); g.addColorStopRGBA(1, 0, 0, .04, 0);
@@ -515,7 +543,8 @@ export function drawCat(cr_, pose, coat) {
     // muzzle
     if (facing > 0) { blob(muzE, 0, 2); fill(pal.muzzle, smooth(0, .2, facing)); }
     // eyes: the upper lid comes down over a fixed iris
-    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap));
+    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap), smooth(0, .5, happy), .92 * wash);
+    const arch = smooth(.4, 1, happy);        // a happy closed eye curves up, a sleepy one down
     const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
     for (const s of [1, -1]) {
         const E = skull.frame(s * .47, 0), show = smooth(.17, .28, E.facing);
@@ -528,15 +557,20 @@ export function drawCat(cr_, pose, coat) {
         if (blink < .97) {
             disc(0, 0, 1.1, 1.1, 24, 1.1); fill(pal.ring, show);
             disc(0, 0, .97, .97, 24); fill(coat.eye, show);
-            disc(0, .03, .66, .8, 20); fill(pal.pupil, show);
-            disc(-.28, .4, .3, .28, 12); fill(pal.white, show);
-            disc(.3, -.42, .15, .14, 10); fill(pal.white, show * .85);
+            disc(0, .03, .66, .8, 20); fill(pal.pupil, show * (1 - dizzy));
+            disc(-.28, .4, .3, .28, 12); fill(pal.white, show * (1 - dizzy));
+            disc(.3, -.42, .15, .14, 10); fill(pal.white, show * .85 * (1 - dizzy));
+            if (dizzy > 0) {                  // a spiral where the pupil was
+                const P = [];
+                for (let i = 0; i <= 26; i++) { const k = i / 26, a = s * (k * 2.2 * TAU - pose.t * 7), y = .82 * k * sin(a); P.push(E.at(.32 * .82 * k * cos(a), .385 * min(y, lid(.82 * k * cos(a))))); }
+                trace(P); stroke(pal.pupil, 2, show * dizzy);
+            }
         }
-        if (blink > 0) { const P = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(.33 * x, .385 * max(low(x), lid(x) - droop * s * x))); } trace(P); stroke(pal.lid, 2.4, show * smooth(.55, .95, blink)); }
+        if (blink > 0) { const P = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(.33 * x, .385 * lerp(max(low(x), lid(x) - droop * s * x), .75 * rim(x) - .45, arch))); } trace(P); stroke(arch > 0 ? mix(pal.lid, pal.darkFace ? coat.eye : pal.lid, arch) : pal.lid, 2.4 + .6 * arch, show * smooth(.55, .95, blink)); }
     }
     // nose and mouth
     if (snout.facing(1, 0, .3) > .02) {
-        const open = max(clamp(pose.mouth), .5 * onBack);
+        const open = max(clamp(pose.mouth), .5 * onBack, .35 * happy, wash * (1 - wipe) * (.25 + .2 * rub));
         if (open > .02) {
             const P = [], Q = [];
             for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; P.push(snout.on(1, .42 * cos(a) * (.6 + .4 * open), -.12 - .55 * open + .62 * open * sin(a))); Q.push(snout.on(1, .26 * cos(a), -.12 - .85 * open + .3 * open * sin(a))); }

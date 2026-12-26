@@ -29,7 +29,7 @@ E
 }
 
 scenarios=("$@")
-[ $# -eq 0 ] && scenarios=(input idle wake lifecycle speed)
+[ $# -eq 0 ] && scenarios=(input idle wake lifecycle shapes play speed)
 for s in "${scenarios[@]}"; do run "$s" & done
 wait
 

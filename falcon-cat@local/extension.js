@@ -11,6 +11,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
 import {COATS, coatById} from './coats.js';
+import {DOTS, dotById, dotStyle} from './dot.js';
 import {Overlay} from './overlay.js';
 
 const MIN_SIZE = 48, MAX_SIZE = 200;
@@ -27,6 +28,10 @@ export default class FalconCatExtension extends Extension {
             'changed::coat', () => {
                 this._overlay?.setCoat(this._settings.get_string('coat'));
                 this._syncCoatMenu();
+            },
+            'changed::dot', () => {
+                this._overlay?.setDot(this._settings.get_string('dot'));
+                this._syncDotMenu();
             },
             'changed::size', () => this._overlay?.setSize(this._settings.get_int('size')),
             'changed::keep-pointer', () => this._overlay?.setKeepPointer(this._settings.get_boolean('keep-pointer')),
@@ -58,7 +63,7 @@ export default class FalconCatExtension extends Extension {
         this._overlay = null;
         this._indicator.destroy();
         this._indicator = null;
-        this._coatMenu = this._coatItems = null;
+        this._coatMenu = this._coatItems = this._dotMenu = this._dotItems = null;
         this._settings = null;
     }
 
@@ -67,6 +72,7 @@ export default class FalconCatExtension extends Extension {
         if (active && !this._overlay) {
             this._overlay = new Overlay({
                 coat: this._settings.get_string('coat'),
+                dot: this._settings.get_string('dot'),
                 size: this._settings.get_int('size'),
                 keepPointer: this._settings.get_boolean('keep-pointer'),
                 onSound: name => this._play(name),
@@ -115,8 +121,21 @@ export default class FalconCatExtension extends Extension {
             this._coatMenu.menu.addMenuItem(item);
         }
         menu.addMenuItem(this._coatMenu);
-        this._syncCoatMenu();
         menu.addMenuItem(this._sizeItem());
+
+        this._dotMenu = new PopupMenu.PopupSubMenuMenuItem('', false);
+        this._dotItems = new Map();
+        for (const dot of DOTS) {
+            const item = new PopupMenu.PopupMenuItem(dot.name);
+            item.add_child(new St.Bin({x_expand: true}));
+            const swatch = new St.Widget({y_align: Clutter.ActorAlign.CENTER});
+            item.add_child(swatch);
+            item.connect('activate', () => this._settings.set_string('dot', dot.id));
+            this._dotItems.set(dot.id, {item, swatch});
+            this._dotMenu.menu.addMenuItem(item);
+        }
+        menu.addMenuItem(this._dotMenu);
+        this._syncCoatMenu();
 
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         menu.addMenuItem(this._switch('Keep the normal pointer', 'keep-pointer'));
@@ -164,5 +183,18 @@ export default class FalconCatExtension extends Extension {
         this._coatMenu.label.text = `Coat: ${name}`;
         for (const [coatId, item] of this._coatItems)
             item.setOrnament(coatId === id ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+        this._syncDotMenu(); // "Same as the cat" shows the cat's colours
+    }
+
+    _syncDotMenu() {
+        const {id, name} = dotById(this._settings.get_string('dot'));
+        const coat = coatById(this._settings.get_string('coat'));
+        this._dotMenu.label.text = `Dot: ${name}`;
+        for (const [dotId, {item, swatch}] of this._dotItems) {
+            const {fill, edge} = dotStyle(dotId, coat);
+            swatch.style = `width: 12px; height: 12px; border-radius: 8px; border: 2px solid ${css(edge)};` +
+                `background-color: ${css(fill)};`;
+            item.setOrnament(dotId === id ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+        }
     }
 }

@@ -1,16 +1,16 @@
-// Everything on screen: the cat, the laser dot, and hiding the real pointer.
+// Everything on screen: the cat, the dot, and hiding the real pointer.
 
 import Clutter from 'gi://Clutter';
-import Cairo from 'cairo';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
 import {CatBrain} from './brain.js';
 import {coatById} from './coats.js';
+import {DOT_SIZE, dotStyle, drawDot, isArrow} from './dot.js';
+import {drawDust, drawHearts, drawStars, drawZs} from './effects.js';
 import {drawCat, EXTENT} from './rig.js';
 
-const DOT_SIZE = 30;         // px, glow included
 const PRESS_TIME = 0.12;     // s, for the dot to shrink while a button is down
 const MAX_REPAINT_HZ = 62;   // the cat is moved every frame but redrawn at most this often
 
@@ -32,67 +32,23 @@ class FalconCatCanvas extends St.DrawingArea {
     }
 });
 
-function drawDot(cr, press) {
-    const glow = new Cairo.RadialGradient(0, 0, 2, 0, 0, DOT_SIZE / 2);
-    glow.addColorStopRGBA(0, 1, 0.1, 0.15, 0.55);
-    glow.addColorStopRGBA(0.45, 1, 0.1, 0.15, 0.16);
-    glow.addColorStopRGBA(1, 1, 0.1, 0.15, 0);
-    cr.setSource(glow);
-    cr.arc(0, 0, DOT_SIZE / 2, 0, 2 * Math.PI);
-    cr.fill();
-
-    const disc = (r, g, b, a, radius) => {
-        cr.setSourceRGBA(r, g, b, a);
-        cr.arc(0, 0, radius, 0, 2 * Math.PI);
-        cr.fill();
-    };
-    const r = 4.6 - 1.3 * press;
-    disc(1, 1, 1, 0.95, r + 1.5); // keeps it visible on red
-    disc(0.93, 0.05, 0.12, 1, r);
-    disc(1, 0.78, 0.76, 1, r * 0.4);
-}
-
-function drawZs(cr, t, strength, colour, edge) {
-    cr.setLineCap(Cairo.LineCap.ROUND);
-    cr.setLineJoin(Cairo.LineJoin.ROUND);
-    for (let i = 0; i < 3; i++) {
-        const age = (t / 3.3 + i / 3) % 1;
-        const alpha = strength * Math.min(1, age * 5, (1 - age) * 3);
-        const s = 3 + 5.5 * age;
-        cr.save();
-        cr.translate(age * 17 + 2.5 * Math.sin(age * 7), -age * 44);
-        cr.rotate(-0.14);
-        const z = () => {
-            cr.moveTo(-s, -s);
-            cr.lineTo(s, -s);
-            cr.lineTo(-s, s);
-            cr.lineTo(s, s);
-        };
-        z();
-        cr.setLineWidth(7);
-        cr.setSourceRGBA(...edge, alpha);
-        cr.stroke();
-        z();
-        cr.setLineWidth(3);
-        cr.setSourceRGBA(...colour, alpha);
-        cr.stroke();
-        cr.restore();
-    }
-}
-
 export class Overlay {
     /**
      * @param {object} params
      * @param {string} params.coat - an id from coats.js
+     * @param {string} params.dot - an id from dot.js
      * @param {number} params.size - standing height in pixels
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with 'meow', 'purr' or 'chirp'
      */
-    constructor({coat, size, keepPointer, onSound}) {
+    constructor({coat, dot, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
         this._coat = coatById(coat);
+        this._dotId = dot;
+        this._arrow = true;
+        this._burst = 0;
         this._keepPointer = keepPointer;
         this._hiders = new Set();
         this._press = 0;
@@ -107,7 +63,7 @@ export class Overlay {
         this._dot = new Canvas((cr, w, h) => {
             cr.scale(w / DOT_SIZE, h / DOT_SIZE);
             cr.translate(DOT_SIZE / 2, DOT_SIZE / 2);
-            drawDot(cr, this._press);
+            drawDot(cr, dotStyle(this._dotId, this._coat), this._press, this._burst);
         });
         this._dot.set_size(DOT_SIZE, DOT_SIZE);
         // Straight on the stage: above windows, menus and the overview alike.
@@ -139,6 +95,13 @@ export class Overlay {
     setCoat(id) {
         this._coat = coatById(id);
         this._cat.queue_repaint();
+        this._dot.queue_repaint();
+        this._wake();
+    }
+
+    setDot(id) {
+        this._dotId = id;
+        this._dot.queue_repaint();
         this._wake();
     }
 
@@ -174,14 +137,20 @@ export class Overlay {
 
     // Games and video players hide the pointer; the cat goes with it.
     _syncAppCursor() {
-        this.setHidden('app', !this._tracker.get_sprite());
+        const sprite = this._tracker.get_sprite();
+        // The dot replaces the plain arrow only. Over a window edge, text or a link the
+        // real pointer shows instead, because its shape tells you what will happen.
+        if (sprite)
+            this._arrow = isArrow(...this._tracker.get_hot(), sprite.get_width(), sprite.get_height());
+        this.setHidden('app', !sprite);
     }
 
     _syncVisible() {
         const show = this._hiders.size === 0;
         this._cat.visible = show;
-        this._dot.visible = show && !this._keepPointer;
-        this._holdPointer(show && !this._keepPointer);
+        const dot = show && this._arrow && !this._keepPointer;
+        this._dot.visible = dot;
+        this._holdPointer(dot);
         this._holdUnredirect(show);
         if (show)
             this._wake();
@@ -293,6 +262,10 @@ export class Overlay {
         }
 
         this._brain.step(dt, px, py);
+        if (this._burst !== this._brain.burst) {
+            this._burst = this._brain.burst;
+            this._dot.queue_repaint();
+        }
         const k = this._size / 100;
         this._cat.set_translation(this._brain.x - EXTENT.left * k, this._brain.y - EXTENT.up * k, 0);
         if (now - this._lastPaint > 1 / MAX_REPAINT_HZ - 0.002) {
@@ -305,12 +278,29 @@ export class Overlay {
     _paintCat(cr, w, h) {
         cr.scale(w / (EXTENT.left + EXTENT.right), h / (EXTENT.up + EXTENT.down));
         cr.translate(EXTENT.left, EXTENT.up);
-        const {pose, snoring} = this._brain;
+        const {pose, snoring, dust} = this._brain, {line, outline} = this._coat;
+        if (dust)
+            drawDust(cr, dust);
         drawCat(cr, pose, this._coat);
+        // Signs float over its head, whichever way it faces.
+        const above = (forward, up, draw) => {
+            cr.save();
+            cr.translate(forward * Math.cos(pose.yaw), forward * Math.sin(pose.yaw) * 0.55 - up);
+            draw();
+            cr.restore();
+        };
         if (snoring > 0) {
-            // Over its head, whichever way it curled up.
+            cr.save();
             cr.translate(26 * Math.cos(pose.yaw) + 8, -50);
-            drawZs(cr, pose.t, snoring, this._coat.line, this._coat.outline);
+            drawZs(cr, pose.t, snoring, line, outline);
+            cr.restore();
+        }
+        if (pose.happy > 0)
+            above(26, 84, () => drawHearts(cr, pose.t, pose.happy, outline));
+        if (pose.dizzy > 0) {
+            // The head is on the floor in the middle of a roll.
+            const lying = Math.sin(Math.PI * pose.roll);
+            above(34, 100 - 48 * lying, () => drawStars(cr, pose.t, pose.dizzy, outline));
         }
     }
 }

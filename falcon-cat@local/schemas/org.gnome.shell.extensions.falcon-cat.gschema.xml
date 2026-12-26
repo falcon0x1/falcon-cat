@@ -9,6 +9,10 @@
       <default>'midnight'</default>
       <summary>Which cat: an id from coats.js</summary>
     </key>
+    <key name="dot" type="s">
+      <default>'match'</default>
+      <summary>Colour of the dot: an id from dot.js</summary>
+    </key>
     <key name="size" type="i">
       <range min="48" max="200"/>
       <default>84</default>
@@ -16,7 +20,7 @@
     </key>
     <key name="keep-pointer" type="b">
       <default>false</default>
-      <summary>Keep the normal pointer instead of the laser dot</summary>
+      <summary>Keep the normal pointer instead of the dot</summary>
     </key>
     <key name="sounds" type="b">
       <default>false</default>

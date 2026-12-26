@@ -38,7 +38,8 @@ fi
 
 build=$(mktemp -d)
 gnome-extensions pack "$here/$uuid" --force --out-dir "$build" \
-    --extra-source=brain.js --extra-source=coats.js --extra-source=overlay.js --extra-source=rig.js \
+    --extra-source=brain.js --extra-source=coats.js --extra-source=dot.js \
+    --extra-source=effects.js --extra-source=overlay.js --extra-source=rig.js \
     --extra-source=icons --extra-source=sounds
 gnome-extensions install --force "$build/$uuid.shell-extension.zip"
 set_enabled yes

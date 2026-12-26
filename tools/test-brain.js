@@ -1,6 +1,7 @@
 // gjs -m tools/test-brain.js : behaviour checks with a simulated pointer.
 import System from 'system';
 import {CatBrain, STANDOFF_U} from '../falcon-cat@local/brain.js';
+import {isArrow} from '../falcon-cat@local/dot.js';
 
 let failed = 0;
 const ok = (cond, what) => { print(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };
@@ -8,6 +9,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
 const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
+    hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
 function make(size = SIZE) {
@@ -58,7 +60,20 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
   c.b.press(); c.b.release(); c.run(.1); ok(c.b.pose.swatSide === -s1, 'alternates paws'); }
 { const c = make(); c.run(30); c.b.press(); c.b.release(); c.run(.35); ok(c.b.pose.swat > 0 && c.b.pose.nap < .4 && c.b.pose.stretch === 0, 'a click wakes it into a swat'); }
 { const c = make(); c.run(.5); c.b.meow(); c.b.meow(); c.run(.15); ok(c.b.pose.mouth > .8 && c.sounds.join() === 'meow', 'meows once per right click'); }
-{ const c = make(); c.run(.3); let rolled = 0; c.run(1.2, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 90 * Math.sin(t * 26), 500]; }); ok(rolled > 0, 'shaking makes it roll'); c.run(2.5); ok(c.b.pose.roll === 0, 'and it gets back up'); }
+{ const c = make(); c.run(.3); const y0 = c.b.pose.yaw; let turned = 0, last = y0, happy = 0;
+  c.run(1.2, t => { const y = c.b.pose.yaw; turned += Math.abs(Math.atan2(Math.sin(y - last), Math.cos(y - last))); last = y; happy = Math.max(happy, c.b.pose.happy); return [800 + 90 * Math.sin(t * 26), 500]; });
+  ok(turned > 4, `shaking makes it run in circles (${turned.toFixed(1)} rad)`); ok(happy === 0, '  and is not taken for petting');
+  c.run(1.6); ok(c.b.pose.roll === .5 && c.b.pose.dizzy === 1, '  then lies dizzy on its back'); ok(Math.sin(c.b.pose.yaw) > .5, '  with its face to you');
+  c.run(3.5); ok(c.b.pose.roll === 0 && c.b.pose.dizzy === 0, '  and gets back up'); }
+{ const c = make(); c.run(.5); c.run(2.6, t => [800 + 30 * Math.sin(t * 8), 500]); ok(c.b.pose.happy === 1 && c.sounds.join() === 'purr', 'slow strokes beside it make it happy');
+  c.run(2.5); ok(c.b.pose.happy === 0 && c.b.pose.sit === 1, '  until they stop'); }
+{ const c = make(); c.run(.5); let crouch = 0, swat = 0; c.run(4, t => { crouch = Math.max(crouch, c.b.pose.crouch); swat = Math.max(swat, c.b.pose.swat); return [800 + 6 * Math.sin(t * 9), 500]; }); ok(crouch === 1 && swat > .4, 'stalks and swats at a dot that keeps twitching'); }
+{ const c = make(); c.run(.5); let hop = 0, dust = 0; c.run(1.5, t => { hop = Math.max(hop, c.b.pose.hop); dust = Math.max(dust, c.b.dust); return [Math.min(2200, 800 + t * 4000), 500]; }); ok(hop > .8 && dust > .8, 'ends a gallop with a leap and a puff of dust'); }
+{ const c = make(); let groom = 0, yawn = 0; for (let i = 0; i < 560; i++) { c.run(1 / 60); groom = Math.max(groom, c.b.pose.groom); if (c.b.pose.nap === 0) yawn = Math.max(yawn, c.b.pose.mouth); } ok(groom > .95 && yawn > .9, 'washes, then yawns before the nap'); }
+{ const c = make(); c.run(.5); let burst = 0; for (let i = 0; i < 3; i++) { c.b.press(); c.b.release(); c.run(.2, () => { burst = Math.max(burst, c.b.burst); }); } ok(burst > 0, 'a landed swat bursts');
+  c.run(.5); ok(Math.abs(c.b.pose.swat - .2) < .01, 'after quick clicks a paw stays up, ready'); c.run(1.5); ok(c.b.pose.swat === 0, '  but not for ever'); }
+for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
+  ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
 for (const size of [48, 96, 200]) { const c = make(size); let v = [0, 0], p = [800, 500];
   for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow();

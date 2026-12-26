@@ -21,7 +21,15 @@ const MAX_SPEED = 5600;      // px/s
 const MAX_POINTER_SPEED = 3000;
 const SWAT_TIME = 0.36, ROLL_TIME = 1.7, STRETCH_TIME = 1.4, MEOW_TIME = 0.55, BLINK_TIME = 0.17;
 const SWAT_HIT = 0.4;        // the paw is on the ground here; it stays while the button is held
-const SHAKE_TURNS = 5, SHAKE_WINDOW = 1.0, SHAKE_MIN_PX = 30, SHAKE_COOLDOWN = 4;
+const SHAKE_TURNS = 5, SHAKE_WINDOW = 1.0, SHAKE_MIN_PX = 30, SHAKE_COOLDOWN = 2;
+const SPIN_TIME = 1.15, DIZZY_TIME = 1.5, SHAKE_OFF_TIME = 0.7; // round and round, on its back, then clears its head
+const STROKES = 4, STROKE_WINDOW = 2.4, STROKE_MIN_U = 22, STROKE_MAX_U = 190, STROKE_MIN_SECS = 0.75;
+const PET_LINGER = 0.9;      // seconds it stays happy after the last stroke
+const HOP_TIME = 0.36, HOP_COOLDOWN = 1.1;
+const STALK_AFTER = 0.9, STALK_TIME = 1.5, STALK_COOLDOWN = 9;
+const GROOM_TIME = 3.2, YAWN_TIME = 1.3;
+const BURST_TIME = 0.32, DUST_TIME = 0.45;
+const READY_CLICKS = 3, READY_WINDOW = 1.2, READY_TIME = 0.9, READY_POSE = 0.2;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (lo, hi, v) => {
@@ -81,6 +89,21 @@ export class CatBrain {
         this._extremeX = px;
         this._shakeDir = 1;
         this._lastShake = -Infinity;
+
+        this._spin = this._dizzy = this._dizzyLeft = this._shakeOff = 0;
+        this._strokes = [];
+        this._strokeX = px;
+        this._strokeDir = 1;
+        this._petLeft = this._happy = 0;
+        this._hop = 0;
+        this._sinceHop = HOP_COOLDOWN;
+        this._fuss = this._stalk = this._crouch = 0;
+        this._sinceStalk = STALK_COOLDOWN;
+        this._groom = this._yawn = 0;
+        this._nextGroom = 2.2;
+        this._burst = this._dust = 0;
+        this._clicks = [];
+        this._ready = 0;
     }
 
     /** Fully asleep for so long that nothing needs redrawing. */
@@ -95,13 +118,23 @@ export class CatBrain {
         if (this._nap > 0.98)
             return 15;
         const busy = this._walking || this._moving > 0.01 || this._still < 0.4 ||
-            this._swat || this._roll || this._stretch || this._meow;
+            this._swat || this._roll || this._stretch || this._meow || this._spin || this._dizzy ||
+            this._shakeOff || this._happy || this._hop || this._crouch || this._burst || this._dust || this._ready;
         return busy ? Infinity : 30;
     }
 
     press() {
         this._held = true;
         this._still = this._slept = 0;
+        this._groom = this._yawn = 0;
+        this._clicks = this._clicks.filter(t => this._t - t < READY_WINDOW);
+        this._clicks.push(this._t);
+        // The paw it holds ready is already up: just let it fall.
+        if (this._ready) {
+            this._ready = 0;
+            this._swat = READY_POSE;
+            return;
+        }
         // A quick second click swats with the other paw.
         if (!this._swat || this._swat > 0.55) {
             this._swatSide = -this._swatSide;
@@ -123,6 +156,7 @@ export class CatBrain {
 
     _disturb() {
         this._still = 0;
+        this._yawn = 0;
         if (this._slept > STRETCH_IF_SLEPT && !this._stretch) {
             this._stretch = 0.001;
             this._onSound('chirp');
@@ -145,6 +179,7 @@ export class CatBrain {
         this._walk(dt);
         this._turn(dt);
         this._oneShots(dt);
+        this._play(dt);
         this._settle(dt);
         this._fidget(dt);
     }
@@ -166,7 +201,9 @@ export class CatBrain {
             this._still += dt;
         }
 
-        // Shaking the dot from side to side drives the cat silly: it rolls over.
+        this._senseStrokes(px);
+
+        // Shaking the dot from side to side makes it run in circles until it falls over.
         if ((px - this._extremeX) * this._shakeDir >= 0) {
             this._extremeX = px;
         } else if (Math.abs(px - this._extremeX) > SHAKE_MIN_PX) {
@@ -176,11 +213,49 @@ export class CatBrain {
         }
         while (this._turns.length && this._t - this._turns[0] > SHAKE_WINDOW)
             this._turns.shift();
-        if (this._turns.length >= SHAKE_TURNS && this._t - this._lastShake > SHAKE_COOLDOWN) {
+        if (this._silly || this._shakeOff)
             this._lastShake = this._t;
-            this._turns.length = 0;
-            this._roll = 0.001;
+        if (this._turns.length >= SHAKE_TURNS && this._t - this._lastShake > SHAKE_COOLDOWN) {
+            this._turns.length = this._strokes.length = 0;
+            this._petLeft = this._stalk = this._hop = this._groom = 0;
+            this._spin = 0.001;
+            // Two rounds, ending with its face to you.
+            const end = Math.PI / 2 + (Math.cos(this._yaw) > 0 ? -0.8 : 0.8);
+            this._spinFrom = this._yaw;
+            this._spinBy = 2 * TAU + wrap(end - this._yaw);
+            if (this._spinBy > 2 * TAU)
+                this._spinBy -= TAU;
         }
+    }
+
+    // Slow strokes back and forth beside it are petting.
+    _senseStrokes(px) {
+        const k = this._k;
+        if ((px - this._strokeX) * this._strokeDir >= 0) {
+            this._strokeX = px;
+        } else if (Math.abs(px - this._strokeX) > STROKE_MIN_U * k) {
+            this._strokes.push({t: this._t, x: this._strokeX});
+            this._strokeX = px;
+            this._strokeDir *= -1;
+        }
+        while (this._strokes.length && this._t - this._strokes[0].t > STROKE_WINDOW)
+            this._strokes.shift();
+
+        const [ux, uy] = this._inStandoffs(px - this.x, this._py - this.y);
+        const near = Math.hypot(ux, uy) < 1.9;
+        const last = this._strokes.slice(-STROKES), xs = last.map(s => s.x);
+        const gentle = last.length === STROKES &&
+            last[STROKES - 1].t - last[0].t > STROKE_MIN_SECS &&
+            Math.max(...xs) - Math.min(...xs) < STROKE_MAX_U * k;
+        if (!near)
+            this._petLeft = 0;
+        else if (gentle && !this._held && !this._silly && !this._stretch && this._t - last[STROKES - 1].t < 0.1)
+            this._petLeft = PET_LINGER;
+    }
+
+    /** Running in circles or lying on its back: not in control of its legs. */
+    get _silly() {
+        return this._spin > 0 || this._roll > 0;
     }
 
     /**
@@ -220,15 +295,18 @@ export class CatBrain {
         const ex = goalX - this.x, ey = goalY - this.y;
         const left = Math.hypot(ex, ey);
 
-        // Small moves near its paws only turn the cat's head; it need not shuffle.
-        if (!this._walking && (gap < 0.8 || gap > 1.3))
+        // It stands still to be petted, and small moves near its paws only turn
+        // the cat's head; it need not shuffle.
+        if (this._petLeft)
+            this._walking = false;
+        else if (!this._walking && (gap < 0.8 || gap > 1.3))
             this._walking = true;
         else if (this._walking && left < 1.5 * k && speed < 40)
             this._walking = false;
 
         // It has to get up first, and it does not walk on its back.
         const free = (1 - smooth(0, 0.8, this._nap)) * (1 - 0.8 * this._sit) *
-            (this._roll ? 0 : 1) * (this._stretch && gap < 2 ? 0 : 1);
+            (this._silly ? 0 : 1) * (this._stretch && gap < 2 ? 0 : 1);
         let vx = 0, vy = 0;
         if (this._walking && left > 0) {
             const v = Math.min(MAX_SPEED, left * FOLLOW_RATE) * free;
@@ -243,13 +321,21 @@ export class CatBrain {
         this.y += this._vy * dt;
 
         const groundU = Math.hypot(this._vx, this._vy / GROUND) / k;
-        this._moving = ease(this._moving, smooth(6, 60, groundU), 14, dt);
-        this._run = ease(this._run, smooth(260, 620, groundU), 9, dt);
+        // The last stretch of a gallop is a leap.
+        this._sinceHop += dt;
+        if (!this._hop && this._walking && this._run > 0.6 && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
+            this._hop = 0.001;
+            this._sinceHop = 0;
+        }
+        // Circling and treading happily on the spot move the legs as well.
+        const [step, pep] = this._spin ? [1, 2.6] : this._petLeft ? [0.45, 1.4] : [0, 0];
+        this._moving = ease(this._moving, Math.max(step, smooth(6, 60, groundU)), 14, dt);
+        this._run = ease(this._run, this._spin ? 0.5 : smooth(260, 620, groundU), 9, dt);
         // Feet match the ground covered, up to the pace where legs would only blur.
         const strideU = 60 + 90 * this._run;
         const heading = Math.cos(this._yaw) * this._vx + Math.sin(this._yaw) * this._vy / GROUND;
         const pace = Math.min(groundU / strideU, 2.6 + 1.2 * this._run);
-        this._stride += Math.sign(heading) * pace * dt;
+        this._stride += (Math.sign(heading) * pace + pep) * dt;
         this._stride -= Math.floor(this._stride);
     }
 
@@ -267,9 +353,12 @@ export class CatBrain {
             if (Math.hypot(mx, my) > 0.05)
                 want = Math.atan2(my, mx);
         }
+        // Being petted it shows you its face.
+        if (this._petLeft)
+            want = Math.PI / 2 + (Math.cos(look) > 0 ? -0.75 : 0.75);
         const off = wrap(want - this._yaw);
         const settled = this._sit > 0.5 && !this._walking;
-        const asleep = this._nap > 0.2 || this._roll || this._stretch;
+        const asleep = this._nap > 0.2 || this._silly || this._stretch;
         // Sitting, it turns its head first and its body only when it must.
         if (!asleep && (!settled || Math.abs(off) > 0.75))
             this._turning = true;
@@ -281,10 +370,20 @@ export class CatBrain {
             this._yaw = wrap(this._yaw);
         }
 
-        const awake = 1 - this._nap;
-        const turn = clamp(wrap(look - this._yaw) / 0.87 + this._glance, -1, 1) * awake;
-        this._headYaw = ease(this._headYaw, turn * (this._roll ? 0 : 1), 9, dt);
-        const down = (this._sit > 0.5 ? 0.55 : 0.25) * (1 - this._run) * awake;
+        if (this._spin) {
+            // Gets going, keeps going, and lets go at the end.
+            const p = this._spin, ramp = 0.15;
+            const done = (p < ramp ? p * p / (2 * ramp) : p > 1 - ramp ? 1 - ramp - (1 - p) ** 2 / (2 * ramp) : p - ramp / 2) / (1 - ramp);
+            this._yaw = wrap(this._spinFrom + this._spinBy * done);
+        }
+
+        const awake = 1 - this._nap, busy = this._groom || this._yawn || this._petLeft || this._roll;
+        const turn = this._spin ? 0.9
+            : this._shakeOff ? Math.sin(this._shakeOff * TAU * 3.5) * (1 - this._shakeOff)
+            : busy ? 0
+            : clamp(wrap(look - this._yaw) / 0.87 + this._glance, -1, 1) * awake;
+        this._headYaw = ease(this._headYaw, turn, this._shakeOff ? 30 : 9, dt);
+        const down = this._yawn || this._petLeft ? -0.5 : (this._sit > 0.5 ? 0.55 : 0.25) * (1 - this._run) * awake;
         this._headPitch = ease(this._headPitch, -down, 6, dt);
     }
 
@@ -295,24 +394,103 @@ export class CatBrain {
             v += dt / time;
             return v >= 1 ? 0 : v;
         };
+        this._burst = advance(this._burst, BURST_TIME);
+        this._dust = advance(this._dust, DUST_TIME);
         // Asleep it has to surface first; the swat waits at its first frame.
         if (this._swat && this._nap < 0.4) {
             const before = this._swat;
             this._swat = advance(this._swat, SWAT_TIME);
+            if (before <= SWAT_HIT && this._swat > SWAT_HIT && !this._walking && !this._silly && this._clicks.length)
+                this._burst = 0.001;
             if (this._held && !this._walking && before <= SWAT_HIT && this._swat > SWAT_HIT)
                 this._swat = SWAT_HIT;
+            // You keep clicking? Then the other paw waits in the air for the next one.
+            this._clicks = this._clicks.filter(t => this._t - t < READY_WINDOW);
+            if (!this._swat && this._clicks.length >= READY_CLICKS && !this._walking && !this._silly) {
+                this._swatSide = -this._swatSide;
+                this._ready = 0.001;
+            }
         }
+        if (this._ready) {
+            this._ready = this._walking || this._silly ? 0 : advance(this._ready, READY_TIME);
+        }
+
+        const hopping = this._hop;
+        this._hop = this._silly ? 0 : advance(this._hop, HOP_TIME);
+        if (hopping && !this._hop && !this._silly)
+            this._dust = 0.001;
+
+        if (this._spin) {
+            this._spin = advance(this._spin, SPIN_TIME);
+            if (!this._spin) {
+                this._roll = 0.001;
+                this._dizzyLeft = DIZZY_TIME;
+            }
+        }
+        const rolling = this._roll;
         this._roll = advance(this._roll, ROLL_TIME);
+        if (this._dizzyLeft && this._roll >= 0.5) {
+            this._roll = 0.5;
+            this._dizzyLeft = Math.max(0, this._dizzyLeft - dt);
+        }
+        if (rolling && !this._roll)
+            this._shakeOff = 0.001;
+        this._shakeOff = advance(this._shakeOff, SHAKE_OFF_TIME);
+        const reeling = this._spin > 0.5 || this._roll;
+        this._dizzy = toward(this._dizzy, reeling ? 1 : 0, dt * (reeling ? 5 : 2.2));
+
         this._meow = advance(this._meow, MEOW_TIME);
         // If the dot runs off, cut the stretch short and give chase.
         this._stretch = this._nap > 0.3 ? this._stretch
             : advance(this._stretch, this._walking ? STRETCH_TIME / 3 : STRETCH_TIME);
     }
 
+    /** What it does of its own accord: enjoy, stalk, wash and yawn. */
+    _play(dt) {
+        if (this._petLeft) {
+            if (this._happy === 0)
+                this._onSound('purr');
+            this._petLeft = Math.max(0, this._petLeft - dt);
+        }
+        this._happy = toward(this._happy, this._petLeft ? 1 : 0, dt * (this._petLeft ? 5 : 3));
+
+        // A dot that keeps twitching just out of reach is prey.
+        const free = !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap;
+        this._fuss = free && this._still < 0.25 ? this._fuss + dt : 0;
+        this._sinceStalk += dt;
+        if (this._fuss > STALK_AFTER && this._sinceStalk > STALK_COOLDOWN && !this._swat && !this._ready) {
+            this._stalk = STALK_TIME;
+            this._sinceStalk = 0;
+        }
+        if (this._stalk) {
+            this._stalk = free ? Math.max(0, this._stalk - dt) : 0;
+            if (free && !this._stalk && !this._swat)
+                this._swat = 0.01;
+        }
+        this._crouch = toward(this._crouch, this._stalk ? 1 : 0, dt * (this._stalk ? 4 : 6));
+
+        // Left alone, it washes its face, and yawns before it lies down.
+        const idle = this._sit === 1 && !this._nap && free;
+        if (!idle || this._still < SIT_AFTER) {
+            this._groom = this._yawn = 0;
+            this._nextGroom = 2.4 + this._random() * 1.2;
+        } else {
+            if (this._groom) {
+                this._groom = Math.min(1, this._groom + dt / GROOM_TIME) % 1;
+            } else if (this._still > this._nextGroom && this._still < NAP_AFTER - GROOM_TIME - YAWN_TIME) {
+                this._groom = 0.001;
+                this._nextGroom = Infinity;
+                this._swatSide = this._random() < 0.5 ? 1 : -1;
+            }
+            const yawnFrom = NAP_AFTER - YAWN_TIME;
+            this._yawn = this._still > yawnFrom && this._still < NAP_AFTER ? (this._still - yawnFrom) / YAWN_TIME : 0;
+        }
+    }
+
     _settle(dt) {
-        const acting = this._roll || this._stretch;
+        const acting = this._silly || this._stretch || this._petLeft || this._stalk;
         const rest = !this._walking && !acting;
-        const sit = rest && this._still > SIT_AFTER || this._sit > 0.5 && rest;
+        const sit = rest && this._still > SIT_AFTER && !this._shakeOff || this._sit > 0.5 && rest;
         const nap = sit && this._still > NAP_AFTER && !this._held;
         this._sit = toward(this._sit, sit || this._nap > 0.3 ? 1 : 0, dt * (sit ? 2.4 : 6.5));
         const before = this._nap;
@@ -330,9 +508,9 @@ export class CatBrain {
         if (this._nextBlink < -BLINK_TIME)
             this._nextBlink = 1.6 + this._random() * 4;
         const blink = this._nextBlink < 0 ? Math.sin(Math.PI * -this._nextBlink / BLINK_TIME) : 0;
-        this._blink = Math.max(clamp(blink, 0, 1), smooth(0, 0.55, this._nap));
+        this._blink = Math.max(clamp(blink, 0, 1), smooth(0, 0.55, this._nap), smooth(0.2, 0.45, this._yawn) * (1 - smooth(0.75, 1, this._yawn)));
 
-        const idle = this._sit === 1 && !this._nap;
+        const idle = this._sit === 1 && !this._nap && !this._groom && !this._yawn;
         this._nextGlance -= dt;
         if (this._nextGlance < 0) {
             this._glance = idle && this._random() < 0.5 ? this._random() * 1.6 - 0.8 : 0;
@@ -341,9 +519,9 @@ export class CatBrain {
             this._glance = 0;
         }
 
-        const ears = this._roll || this._swat ? -0.5 : this._run > 0.5 ? -0.6 : this._walking ? 0.6 : 0.2;
+        const ears = this._silly || this._swat || this._yawn ? -0.5 : this._stalk ? 1 : this._run > 0.5 ? -0.6 : this._walking || this._ready ? 0.6 : 0.2;
         this._ears = ease(this._ears, ears * (1 - this._nap), 10, dt);
-        this._tail = ease(this._tail, this._glance ? 0.8 : this._swat ? 1 : 0, 5, dt);
+        this._tail = ease(this._tail, this._glance ? 0.8 : this._swat ? 1 : this._stalk ? Math.sin(this._t * 6) : 0, 5, dt);
     }
 
     /** The pose tools/RIG_CONTRACT.md describes. */
@@ -356,17 +534,38 @@ export class CatBrain {
             run: this._run,
             sit: this._sit,
             nap: this._nap,
-            swat: this._nap < 0.4 ? this._swat : 0,
+            swat: this._nap < 0.4 ? this._swat || this._readyPaw : 0,
             swatSide: this._swatSide,
             roll: this._roll,
             stretch: this._nap < 0.3 ? this._stretch : 0,
-            mouth: this._meow ? Math.sin(Math.PI * Math.sqrt(this._meow)) : 0,
+            hop: this._hop,
+            crouch: this._crouch,
+            groom: this._groom,
+            happy: this._happy,
+            dizzy: this._dizzy,
+            mouth: Math.max(this._meow ? Math.sin(Math.PI * Math.sqrt(this._meow)) : 0,
+                this._yawn ? Math.sin(Math.PI * this._yawn) : 0),
             blink: this._blink,
             ears: this._ears,
             headYaw: this._headYaw,
             headPitch: this._headPitch,
             tail: this._tail,
         };
+    }
+
+    /** The raised paw: up quickly, held, and down again if no click comes. */
+    get _readyPaw() {
+        return READY_POSE * smooth(0, 0.15, this._ready) * (1 - smooth(0.8, 1, this._ready));
+    }
+
+    /** 0..1 progress of the lines round the dot when a paw lands on it; 0 = none. */
+    get burst() {
+        return this._burst;
+    }
+
+    /** 0..1 progress of the dust from landing a leap; 0 = none. */
+    get dust() {
+        return this._dust;
     }
 
     /** 0..1, how visible the floating Zs are. */
