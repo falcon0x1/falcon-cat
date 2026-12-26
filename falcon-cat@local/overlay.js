@@ -11,7 +11,7 @@ import {CatBrain} from './brain.js';
 import {coatById} from './coats.js';
 import {dotStyle, drawDot, isArrow} from './dot.js';
 import {drawDust, drawHearts, drawStars, drawZs} from './effects.js';
-import {PAWS_SIZE, canDraw, drawPaws} from './paws.js';
+import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
 import {drawCat, EXTENT} from './rig.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
 
@@ -42,16 +42,18 @@ export class Overlay {
      * @param {object} params
      * @param {string} params.coat - an id from coats.js
      * @param {string} params.dot - an id from dot.js
+     * @param {string} params.pointer - an id from pointers.js
      * @param {number} params.size - standing height in pixels
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with 'meow', 'purr' or 'chirp'
      */
-    constructor({coat, dot, size, keepPointer, onSound}) {
+    constructor({coat, dot, pointer, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
         this._coat = coatById(coat);
         this._dotId = dot;
+        this._pointer = pointerById(pointer).id;
         this._shape = {kind: 'arrow'}; // what the pointer means, from shapes.js; null = leave it to the real one
         this._shapeAsked = 0;
         this._pop = 1;
@@ -68,16 +70,16 @@ export class Overlay {
 
         this._cat = new Canvas((cr, w, h) => this._paintCat(cr, w, h));
         this._dot = new Canvas((cr, w, h) => {
-            cr.scale(w / PAWS_SIZE, h / PAWS_SIZE);
-            cr.translate(PAWS_SIZE / 2, PAWS_SIZE / 2);
+            cr.scale(w / POINTER_SIZE, h / POINTER_SIZE);
+            cr.translate(POINTER_SIZE / 2, POINTER_SIZE / 2);
             const style = dotStyle(this._dotId, this._coat);
             const dot = () => drawDot(cr, style, this._press, this._burst);
-            if (canDraw(this._shape))
-                drawPaws(cr, this._shape, style, {press: this._press, pop: this._pop, t: this._brain.pose.t, dot});
+            if (canDraw(this._shape) && this._pointer !== 'system')
+                drawPointer(cr, this._pointer, this._shape, style, {press: this._press, pop: this._pop, t: this._brain.pose.t, dot});
             else
                 dot();
         });
-        this._dot.set_size(PAWS_SIZE, PAWS_SIZE);
+        this._dot.set_size(POINTER_SIZE, POINTER_SIZE);
         // Straight on the stage: above windows, menus and the overview alike.
         global.stage.add_child(this._cat);
         global.stage.add_child(this._dot);
@@ -123,6 +125,12 @@ export class Overlay {
         this._dotId = id;
         this._dot.queue_repaint();
         this._wake();
+    }
+
+    setPointer(id) {
+        this._pointer = pointerById(id).id;
+        this._dot.queue_repaint();
+        this._syncVisible();
     }
 
     setSize(size) {
@@ -171,7 +179,7 @@ export class Overlay {
             this._syncAppCursor();
     }
 
-    // The dot stands in for the arrow and the paws for the shapes they can draw. Anything
+    // The dot stands in for the arrow and pointers.js for the shapes it can draw. Anything
     // else (a brush, a crosshair, "not allowed") is shown by the real pointer itself.
     async _readShape(sprite) {
         const asked = ++this._shapeAsked;
@@ -215,7 +223,8 @@ export class Overlay {
     _syncVisible() {
         const show = this._hiders.size === 0;
         this._cat.visible = show;
-        const dot = show && this._shape !== null && !this._keepPointer;
+        const ours = this._shape?.kind === 'arrow' || canDraw(this._shape) && this._pointer !== 'system';
+        const dot = show && ours && !this._keepPointer;
         this._dot.visible = dot;
         this._holdPointer(dot);
         this._holdUnredirect(show);
@@ -320,7 +329,7 @@ export class Overlay {
         const [px, py, mask] = global.get_pointer();
         this._readButtons(mask);
         // Translations, because set_position() would redraw the canvas once more per frame.
-        this._dot.set_translation(px - PAWS_SIZE / 2, py - PAWS_SIZE / 2, 0);
+        this._dot.set_translation(px - POINTER_SIZE / 2, py - POINTER_SIZE / 2, 0);
         const pressGoal = this._pressed ? 1 : 0;
         if (this._press !== pressGoal) {
             const step = Math.min(dt, 0.05) / PRESS_TIME;

@@ -48,6 +48,8 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
 - **Coat** and **Size**: seven cats, 48 to 200 pixels tall.
 - **Dot**: the colour of the dot. It matches the cat unless you pick black, white, gold or a red,
   green or blue laser.
+- **Resize, link and text**: what the pointer turns into there. Paws, a tail, the dot with small
+  signs, or your system's own.
 - **Keep the normal pointer**: the cat follows your usual pointer instead of a dot.
 - **Sounds**: meow, chirp and purr. Off by default.
 
@@ -64,7 +66,7 @@ brings the normal pointer back at once.
 
 - `falcon-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
   screen, `extension.js` is the menu, `coats.js` has the colours,
-  `dot.js` is the dot, `paws.js` the paws, `shapes.js` recognises the pointer's shape,
+  `dot.js` is the dot, `pointers.js` the paws and tails, `shapes.js` recognises the pointer's shape,
   `effects.js` the hearts, stars, dust and Zs.
 - `gjs -m tools/test-brain.js` checks the behaviour, `gjs -m tools/test-shapes.js` the recognition
   of pointer shapes. `tools/test-shell.sh` runs the extension in

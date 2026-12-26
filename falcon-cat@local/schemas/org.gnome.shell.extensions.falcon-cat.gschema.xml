@@ -13,6 +13,10 @@
       <default>'match'</default>
       <summary>Colour of the dot: an id from dot.js</summary>
     </key>
+    <key name="pointer" type="s">
+      <default>'paws'</default>
+      <summary>What resize, link, text and busy pointers look like: an id from pointers.js</summary>
+    </key>
     <key name="size" type="i">
       <range min="48" max="200"/>
       <default>84</default>

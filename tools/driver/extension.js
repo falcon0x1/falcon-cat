@@ -347,6 +347,22 @@ export default class Driver extends Extension {
                 ok(kind ? paws(kind) : real(), `${name}: ${kind ?? 'the real pointer'} (${hot()})`);
                 await shot(`s-${name}`);
             }
+            // The other styles, and the way back to the system's own pointer.
+            for (const pointer of ['tail', 'signs', 'system', 'paws']) {
+                settings.set_string('pointer', pointer);
+                GLib.file_set_contents(`${OUT}/cursor.txt`, 'pointer');
+                await sleep(500);
+                ok(pointer === 'system' ? real() : paws('link'), `style ${pointer} over a link`);
+                await shot(`t-${pointer}`);
+                GLib.file_set_contents(`${OUT}/cursor.txt`, 'default');
+                await sleep(200);
+                ok(paws('arrow'), '  and the dot for the arrow');
+            }
+            ok(cat._pointerMenu.label.text.endsWith('Paws'), 'the pointer menu follows the setting');
+            cat._indicator.menu.open();
+            cat._pointerMenu.menu.open(false);
+            await sleep(500);
+            await shot('u-menu');
             app.force_exit();
         };
 
