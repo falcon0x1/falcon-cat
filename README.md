@@ -30,8 +30,17 @@ To remove it: `./install.sh --remove`
 The centre of the dot is exactly where you click. The cat keeps to one side so it does not
 cover it, and clicks go straight through the cat.
 
-The dot replaces the plain arrow only. Over a window edge, text or a link you see the real
-resize, text or hand pointer, and the dot returns when you leave.
+Where the arrow would change shape, the dot turns into paws and the cat joins in:
+
+| Pointer | Paws | The cat |
+| --- | --- | --- |
+| resize, in any direction | two paws pulling apart | stretches towards the edge |
+| link | a paw reaching up | raises its paw, and presses when you do |
+| text | a thin bar between two small paws | sits down and leaves the text alone |
+| busy | paw prints going round | chases its tail |
+| grab | a paw that closes | |
+
+Any other shape, such as "not allowed" or a drawing app's brush, is shown by the real pointer.
 
 ## The cat icon in the top bar
 
@@ -55,8 +64,10 @@ brings the normal pointer back at once.
 
 - `falcon-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
   screen, `extension.js` is the menu, `coats.js` has the colours,
-  `dot.js` is the dot, `effects.js` the hearts, stars, dust and Zs.
-- `gjs -m tools/test-brain.js` checks the behaviour. `tools/test-shell.sh` runs the extension in
+  `dot.js` is the dot, `paws.js` the paws, `shapes.js` recognises the pointer's shape,
+  `effects.js` the hearts, stars, dust and Zs.
+- `gjs -m tools/test-brain.js` checks the behaviour, `gjs -m tools/test-shapes.js` the recognition
+  of pointer shapes. `tools/test-shell.sh` runs the extension in
   throwaway headless shells with a virtual mouse, away from your session.
 - `gjs -m tools/render.js falcon-cat@local/rig.js <folder>` then `tools/check.py <folder>` renders
   every pose and checks the drawing.

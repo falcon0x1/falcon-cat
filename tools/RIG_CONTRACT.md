@@ -21,6 +21,7 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 - swat 0..1 one-shot (0 and 1 = no swat): a front paw winds up, hits the ground just in front of the cat at ~0.4, returns. swatSide -1|1 picks the paw. Works standing and sitting.
 - roll 0..1 one-shot (0 and 1 = normal): drops onto its side, rolls over its back with paws in the air, gets back up.
 - stretch 0..1 one-shot (0 and 1 = normal): front paws reach forward, chest down, rump up, then recover.
+- reach 0..1: 1 keeps the eyes open during a stretch, for pulling at something.
 - hop 0..1 one-shot (0 and 1 = on the ground): a leap, shadow stays below. crouch 0..1: low with the rump up, wiggling.
 - groom 0..1 one-shot, only while sitting: licks the swatSide paw, then wipes its face with it.
 - happy 0..1: eyes closed in an upward curve, bouncing. dizzy 0..1: spiral eyes; with roll held at 0.5 the paws paddle.

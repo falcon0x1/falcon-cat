@@ -38,6 +38,15 @@ hider.connect('leave-notify-event', () => {
     log('unblank');
     return false;
 });
+// The driver asks for a pointer shape by writing its name to a file.
+GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+    const wish = `${GLib.getenv('TEST_OUT')}/cursor.txt`;
+    if (GLib.file_test(wish, GLib.FileTest.EXISTS)) {
+        setCursor(new TextDecoder().decode(GLib.file_get_contents(wish)[1]));
+        GLib.unlink(wish);
+    }
+    return GLib.SOURCE_CONTINUE;
+});
 win.connect('destroy', () => Gtk.main_quit());
 win.show_all();
 log('shown');

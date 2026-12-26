@@ -1,8 +1,6 @@
 // The dot that stands in for the arrow, and telling the arrow from other cursors.
 import Cairo from 'cairo';
 
-export const DOT_SIZE = 56; // px, room for the glow and the click burst
-
 const hex = s => [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
 const WHITE = [1, 1, 1], INK = hex('17161c');
 

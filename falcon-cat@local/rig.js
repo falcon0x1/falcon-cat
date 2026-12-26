@@ -543,7 +543,7 @@ export function drawCat(cr_, pose, coat) {
     // muzzle
     if (facing > 0) { blob(muzE, 0, 2); fill(pal.muzzle, smooth(0, .2, facing)); }
     // eyes: the upper lid comes down over a fixed iris
-    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap), smooth(0, .5, happy), .92 * wash);
+    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap) * (1 - clamp(pose.reach)), smooth(0, .5, happy), .92 * wash);
     const arch = smooth(.4, 1, happy);        // a happy closed eye curves up, a sleepy one down
     const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
     for (const s of [1, -1]) {

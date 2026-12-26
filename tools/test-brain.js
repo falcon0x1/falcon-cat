@@ -9,7 +9,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
 const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
-    hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
+    reach: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
 function make(size = SIZE) {
@@ -72,11 +72,18 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
 { const c = make(); let groom = 0, yawn = 0; for (let i = 0; i < 560; i++) { c.run(1 / 60); groom = Math.max(groom, c.b.pose.groom); if (c.b.pose.nap === 0) yawn = Math.max(yawn, c.b.pose.mouth); } ok(groom > .95 && yawn > .9, 'washes, then yawns before the nap'); }
 { const c = make(); c.run(.5); let burst = 0; for (let i = 0; i < 3; i++) { c.b.press(); c.b.release(); c.run(.2, () => { burst = Math.max(burst, c.b.burst); }); } ok(burst > 0, 'a landed swat bursts');
   c.run(.5); ok(Math.abs(c.b.pose.swat - .2) < .01, 'after quick clicks a paw stays up, ready'); c.run(1.5); ok(c.b.pose.swat === 0, '  but not for ever'); }
+{ const c = make(); c.run(.5); c.b.setMood('resize'); c.run(.1); ok(c.b.pose.stretch === 0, 'does not react to an edge it only crosses'); c.run(.8); ok(Math.abs(c.b.pose.stretch - .48) < .001 && c.b.pose.sit === 0, 'stretches towards a window edge');
+  c.b.setMood(null); c.run(.4); ok(c.b.pose.stretch === 0, '  and lets go'); c.b.setMood('resize'); c.run(30); ok(c.b.pose.nap === 1 && c.b.pose.stretch === 0, '  or gets bored of it and naps'); }
+{ const c = make(); c.run(.5); c.b.setMood('link'); c.run(.6); ok(Math.abs(c.b.pose.swat - .2) < .001, 'raises a paw over a link'); c.b.press(); c.b.release(); c.run(.1); ok(c.b.pose.swat > .4 && c.b.burst > 0, '  and presses it with you');
+  c.run(.6); ok(Math.abs(c.b.pose.swat - .2) < .001, '  and offers again'); c.b.setMood(null); c.run(.4); ok(c.b.pose.swat === 0, '  until you leave'); }
+{ const c = make(); c.run(.5); c.b.setMood('text'); c.run(3, t => [800 + 5 * Math.sin(t * 9), 500]); ok(c.b.pose.crouch === 0, 'does not stalk while you work on text'); c.run(1.2); ok(c.b.pose.sit === 1, '  but sits down soon'); }
+{ const c = make(); c.run(.5); c.b.setMood('busy'); c.run(.6); let turned = 0, last = c.b.pose.yaw; c.run(3, () => { const y = c.b.pose.yaw; turned += Math.atan2(Math.sin(y - last), Math.cos(y - last)); last = y; }); ok(turned > 12, `chases its tail while things load (${turned.toFixed(1)} rad)`);
+  c.run(6); ok(c.b.pose.sit === 1, '  then sits and waits'); }
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
 for (const size of [48, 96, 200]) { const c = make(size); let v = [0, 0], p = [800, 500];
-  for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow();
+  for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow(); if (random() < .2) c.b.setMood([null, 'resize', 'link', 'text', 'busy', 'grab'][Math.floor(random() * 6)]);
     c.run(random() * (random() < .05 ? 20 : .5), () => (p = [Math.min(3840, Math.max(0, p[0] + v[0] * DT)), Math.min(2160, Math.max(0, p[1] + v[1] * DT))])); }
   ok(true, `fuzz at size ${size}: every value stayed in range`); }
 print(failed ? `${failed} FAILED` : 'all passed'); System.exit(failed ? 1 : 0);

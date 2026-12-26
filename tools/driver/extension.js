@@ -294,7 +294,7 @@ export default class Driver extends Extension {
                 'disabled: pointer restored, no leftovers');
         };
 
-        // The dot stands in for the arrow only; every other shape is the real pointer.
+        // The dot stands in for the arrow and paws for the usual shapes; the rest is the real pointer.
         scenarios.shapes = async () => {
             const app = Gio.Subprocess.new(['gjs', '-m', `${this.path}/client.js`], 0);
             for (let i = 0; i < 40 && !global.get_window_actors().length; i++)
@@ -305,20 +305,28 @@ export default class Driver extends Extension {
             await sleep(300);
             const {x: fx, y: fy, width: fw, height: fh} = win.get_frame_rect();
             const real = () => tracker.get_pointer_visible() && !overlay()._dot.visible && overlay()._cat.visible;
+            const paws = (kind, degrees) => !tracker.get_pointer_visible() && overlay()._dot.visible && overlay()._shape?.kind === kind &&
+                (degrees === undefined || Math.round(overlay()._shape.angle * 180 / Math.PI) === degrees);
+            for (let i = 0; i < 40 && !overlay()._shapes.ready; i++)
+                await sleep(100);
+            ok(overlay()._shapes.ready, 'has learnt the cursor theme');
             const hot = () => {
                 const s = tracker.get_sprite();
                 return `hot ${tracker.get_hot()} of ${s.get_width()}x${s.get_height()}`;
             };
-            for (const [name, ex, ey] of [['right', fx + fw + 3, fy + fh / 2], ['bottom', fx + fw / 2, fy + fh + 3],
-                ['corner', fx + fw + 3, fy + fh + 3], ['left', fx - 3, fy + fh / 2]]) {
+            for (const [name, ex, ey, degrees] of [['right', fx + fw + 3, fy + fh / 2, 0], ['bottom', fx + fw / 2, fy + fh + 3, 90],
+                ['corner', fx + fw + 3, fy + fh + 3, 45], ['left', fx - 3, fy + fh / 2, 0]]) {
                 await move(ex, ey, 200);
                 await sleep(250);
-                ok(real(), `${name} edge: the real resize pointer shows (${hot()})`);
-                if (name === 'corner')
+                ok(paws('resize', degrees), `${name} edge: two paws at ${degrees} degrees (${hot()})`);
+                if (name === 'corner') {
+                    await sleep(700);
+                    ok(pose().stretch > 0.4, '  and the cat stretches towards it');
                     await shot('n-resize');
+                }
                 await move(fx + 200, fy + 100, 150);
                 await sleep(250);
-                ok(!tracker.get_pointer_visible() && overlay()._dot.visible, `  and the dot is back inside (${hot()})`);
+                ok(paws('arrow'), `  and the dot is back inside (${hot()})`);
             }
             // Dragging the edge keeps the shape, and the window follows.
             await move(fx + fw + 3, fy + fh / 2, 200);
@@ -327,9 +335,18 @@ export default class Driver extends Extension {
             await sleep(100);
             await move(fx + fw + 103, fy + fh / 2, 300);
             await sleep(200);
-            ok(real() && win.get_frame_rect().width > fw + 50, `  and stays while resizing (${win.get_frame_rect().width - fw} px wider)`);
+            ok(paws('resize', 0) && win.get_frame_rect().width > fw + 50, `  and stays while resizing (${win.get_frame_rect().width - fw} px wider)`);
             press(Clutter.BUTTON_PRIMARY, false);
             await sleep(200);
+            await move(fx + 250, fy + 120, 200);
+            await sleep(700);
+            for (const [name, kind] of [['pointer', 'link'], ['text', 'text'], ['wait', 'busy'], ['progress', 'busy'],
+                ['grab', 'grab'], ['grabbing', 'grab'], ['not-allowed', null], ['crosshair', null], ['default', 'arrow']]) {
+                GLib.file_set_contents(`${OUT}/cursor.txt`, name);
+                await sleep(750);
+                ok(kind ? paws(kind) : real(), `${name}: ${kind ?? 'the real pointer'} (${hot()})`);
+                await shot(`s-${name}`);
+            }
             app.force_exit();
         };
 

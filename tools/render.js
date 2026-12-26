@@ -13,7 +13,7 @@ const {COATS, coatById} = await import(uri(`${here}/../falcon-cat@local/coats.js
 GLib.mkdir_with_parents(out, 0o755);
 
 const REST = {yaw: 0.35, t: 0.6, stride: 0, moving: 0, run: 0, sit: 0, nap: 0, swat: 0, swatSide: 1, roll: 0,
-    stretch: 0, hop: 0, crouch: 0, groom: 0, happy: 0, dizzy: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0};
+    stretch: 0, reach: 0, hop: 0, crouch: 0, groom: 0, happy: 0, dizzy: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0};
 const P = o => ({...REST, ...o});
 const seq = (n, f) => Array.from({length: n}, (_, i) => f(i / n, i));
 const midnight = coatById('midnight'), T = Math.PI * 2;

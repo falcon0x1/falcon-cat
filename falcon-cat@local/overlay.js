@@ -2,15 +2,20 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {CatBrain} from './brain.js';
 import {coatById} from './coats.js';
-import {DOT_SIZE, dotStyle, drawDot, isArrow} from './dot.js';
+import {dotStyle, drawDot, isArrow} from './dot.js';
 import {drawDust, drawHearts, drawStars, drawZs} from './effects.js';
+import {PAWS_SIZE, canDraw, drawPaws} from './paws.js';
 import {drawCat, EXTENT} from './rig.js';
+import {ShapeLibrary, fingerprint} from './shapes.js';
 
+const POP_TIME = 0.14;       // s, for a new pointer shape to appear
 const PRESS_TIME = 0.12;     // s, for the dot to shrink while a button is down
 const MAX_REPAINT_HZ = 62;   // the cat is moved every frame but redrawn at most this often
 
@@ -47,7 +52,9 @@ export class Overlay {
         this._idleMonitor = global.backend.get_core_idle_monitor();
         this._coat = coatById(coat);
         this._dotId = dot;
-        this._arrow = true;
+        this._shape = {kind: 'arrow'}; // what the pointer means, from shapes.js; null = leave it to the real one
+        this._shapeAsked = 0;
+        this._pop = 1;
         this._burst = 0;
         this._keepPointer = keepPointer;
         this._hiders = new Set();
@@ -61,11 +68,16 @@ export class Overlay {
 
         this._cat = new Canvas((cr, w, h) => this._paintCat(cr, w, h));
         this._dot = new Canvas((cr, w, h) => {
-            cr.scale(w / DOT_SIZE, h / DOT_SIZE);
-            cr.translate(DOT_SIZE / 2, DOT_SIZE / 2);
-            drawDot(cr, dotStyle(this._dotId, this._coat), this._press, this._burst);
+            cr.scale(w / PAWS_SIZE, h / PAWS_SIZE);
+            cr.translate(PAWS_SIZE / 2, PAWS_SIZE / 2);
+            const style = dotStyle(this._dotId, this._coat);
+            const dot = () => drawDot(cr, style, this._press, this._burst);
+            if (canDraw(this._shape))
+                drawPaws(cr, this._shape, style, {press: this._press, pop: this._pop, t: this._brain.pose.t, dot});
+            else
+                dot();
         });
-        this._dot.set_size(DOT_SIZE, DOT_SIZE);
+        this._dot.set_size(PAWS_SIZE, PAWS_SIZE);
         // Straight on the stage: above windows, menus and the overview alike.
         global.stage.add_child(this._cat);
         global.stage.add_child(this._dot);
@@ -78,13 +90,21 @@ export class Overlay {
             this._tracker.connect('cursor-changed', () => this._syncAppCursor()),
         ];
 
+        this._shapes = new ShapeLibrary();
+        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._themeId = this._interface.connect('changed::cursor-theme', () => this._learnShapes());
+        this._learnShapes();
+
         this.setSize(size);
         this._syncAppCursor();
         this._syncVisible();
     }
 
     destroy() {
+        this._destroyed = true;
         this._stopClock();
+        this._shapes.cancel();
+        this._interface.disconnect(this._themeId);
         this._trackerIds.forEach(id => this._tracker.disconnect(id));
         this._holdPointer(false);
         this._holdUnredirect(false);
@@ -138,17 +158,64 @@ export class Overlay {
     // Games and video players hide the pointer; the cat goes with it.
     _syncAppCursor() {
         const sprite = this._tracker.get_sprite();
-        // The dot replaces the plain arrow only. Over a window edge, text or a link the
-        // real pointer shows instead, because its shape tells you what will happen.
         if (sprite)
-            this._arrow = isArrow(...this._tracker.get_hot(), sprite.get_width(), sprite.get_height());
+            this._readShape(sprite).catch(logError);
+        else
+            this._shapeAsked++;
         this.setHidden('app', !sprite);
+    }
+
+    async _learnShapes() {
+        await this._shapes.load(this._interface.get_string('cursor-theme'));
+        if (!this._destroyed)
+            this._syncAppCursor();
+    }
+
+    // The dot stands in for the arrow and the paws for the shapes they can draw. Anything
+    // else (a brush, a crosshair, "not allowed") is shown by the real pointer itself.
+    async _readShape(sprite) {
+        const asked = ++this._shapeAsked;
+        const [hotX, hotY] = this._tracker.get_hot(), width = sprite.get_width(), height = sprite.get_height();
+        let shape = null;
+        if (this._shapes.ready) {
+            // The only way to a texture's pixels from here. It takes a millisecond or two.
+            const pixbuf = await new Promise((resolve, reject) => {
+                Shell.Screenshot.composite_to_stream(sprite, 0, 0, width, height, 1, null, 0, 0, 1,
+                    Gio.MemoryOutputStream.new_resizable(), (_, result) => {
+                        try {
+                            resolve(Shell.Screenshot.composite_to_stream_finish(result));
+                        } catch (e) {
+                            reject(e);
+                        }
+                    });
+            });
+            // The pointer may have changed again, or the cat may be gone.
+            if (asked !== this._shapeAsked || this._destroyed)
+                return;
+            shape = this._shapes.identify(fingerprint(pixbuf.width, pixbuf.height, hotX, hotY,
+                pixbuf.get_pixels(), 0, pixbuf.rowstride, false));
+        }
+        if (!canDraw(shape))
+            shape = isArrow(hotX, hotY, width, height) ? {kind: 'arrow'} : null;
+        this._setShape(shape);
+    }
+
+    _setShape(shape) {
+        const old = this._shape;
+        this._shape = shape;
+        this._brain.setMood(canDraw(shape) ? shape.kind : null);
+        // The next frame of an animated pointer is the same shape, not a new one.
+        if (old?.kind === shape?.kind && old?.angle === shape?.angle && old?.closed === shape?.closed && old?.arrow === shape?.arrow)
+            return;
+        this._pop = canDraw(shape) && old?.kind !== shape.kind ? 0 : 1;
+        this._dot.queue_repaint();
+        this._syncVisible();
     }
 
     _syncVisible() {
         const show = this._hiders.size === 0;
         this._cat.visible = show;
-        const dot = show && this._arrow && !this._keepPointer;
+        const dot = show && this._shape !== null && !this._keepPointer;
         this._dot.visible = dot;
         this._holdPointer(dot);
         this._holdUnredirect(show);
@@ -223,7 +290,7 @@ export class Overlay {
 
     _shiftGear() {
         const {fps} = this._brain;
-        const busy = fps === Infinity || this._press !== (this._pressed ? 1 : 0);
+        const busy = fps === Infinity || this._press !== (this._pressed ? 1 : 0) || this._pop < 1;
         if (busy) {
             this._wake();
             return;
@@ -253,13 +320,20 @@ export class Overlay {
         const [px, py, mask] = global.get_pointer();
         this._readButtons(mask);
         // Translations, because set_position() would redraw the canvas once more per frame.
-        this._dot.set_translation(px - DOT_SIZE / 2, py - DOT_SIZE / 2, 0);
+        this._dot.set_translation(px - PAWS_SIZE / 2, py - PAWS_SIZE / 2, 0);
         const pressGoal = this._pressed ? 1 : 0;
         if (this._press !== pressGoal) {
             const step = Math.min(dt, 0.05) / PRESS_TIME;
             this._press = pressGoal ? Math.min(1, this._press + step) : Math.max(0, this._press - step);
             this._dot.queue_repaint();
         }
+
+        if (this._pop < 1) {
+            this._pop = Math.min(1, this._pop + Math.min(dt, 0.05) / POP_TIME);
+            this._dot.queue_repaint();
+        }
+        if (this._shape?.kind === 'busy')
+            this._dot.queue_repaint();
 
         this._brain.step(dt, px, py);
         if (this._burst !== this._brain.burst) {
