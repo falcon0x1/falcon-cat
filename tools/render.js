@@ -1,0 +1,96 @@
+// gjs -m tools/render.js <rig.js> <outdir>
+// Renders contact sheets + strips for checks. See tools/check.py.
+import Cairo from 'cairo';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import System from 'system';
+
+const [rigPath, out] = System.programArgs;
+const uri = p => Gio.File.new_for_commandline_arg(p).get_uri();
+const {drawCat, EXTENT} = await import(uri(rigPath));
+const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+const {COATS, coatById} = await import(uri(`${here}/../laser-cat@local/coats.js`));
+GLib.mkdir_with_parents(out, 0o755);
+
+const REST = {yaw: 0.35, t: 0.6, stride: 0, moving: 0, run: 0, sit: 0, nap: 0, swat: 0, swatSide: 1, roll: 0,
+    stretch: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0};
+const P = o => ({...REST, ...o});
+const seq = (n, f) => Array.from({length: n}, (_, i) => f(i / n, i));
+const midnight = coatById('midnight'), T = Math.PI * 2;
+
+function sheet(name, rows, cell, scale, bgs) {
+    const cols = Math.max(...rows.map(r => r.length));
+    const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cell, rows.length * cell);
+    const cr = new Cairo.Context(s);
+    rows.forEach((row, j) => row.forEach((c, i) => {
+        cr.save();
+        cr.rectangle(i * cell, j * cell, cell, cell); cr.clip();
+        const bg = bgs[(j) % bgs.length]; cr.setSourceRGB(...bg); cr.paint();
+        cr.translate((i + .5) * cell, (j + .74) * cell); cr.scale(scale, scale);
+        drawCat(cr, c.pose, c.coat ?? midnight);
+        cr.restore();
+    }));
+    cr.$dispose(); s.flush(); s.writeToPNG(`${out}/${name}.png`);
+}
+const c = (pose, coat) => ({pose: P(pose), coat});
+const L = [.92, .92, .91], D = [.13, .14, .17], B = [.24, .45, .72], W = [1, 1, 1];
+
+// Big sheets for looking at shape and motion.
+sheet('1-turn-walk', [
+    seq(8, a => c({yaw: a * T})),
+    seq(8, a => c({yaw: 0.2, moving: 1, stride: a})),
+    seq(8, a => c({yaw: Math.PI - .2, moving: 1, run: 1, stride: a})),
+    seq(8, a => c({yaw: Math.PI / 2 + .15, moving: 1, stride: a})),
+    seq(8, a => c({yaw: -Math.PI / 2 + .3, moving: 1, stride: a})),
+], 200, 1.25, [L]);
+sheet('2-actions', [
+    seq(8, a => c({yaw: a * T, sit: 1})),
+    [.15, .3, .5, .7, .85, 1, 1, 1].map((n, i) => c({yaw: [.6, .6, .6, .6, .6, .6, 2.6, -1.2][i], sit: 1, nap: n, blink: n})),
+    seq(8, a => c({yaw: .5, swat: a})),
+    seq(8, a => c({yaw: 2.4, sit: 1, swat: a, swatSide: -1})),
+    seq(8, a => c({yaw: .5, roll: a})),
+    seq(8, a => c({yaw: 2.7, stretch: a})),
+    [c({yaw: 1.1, mouth: 1}), c({yaw: 1.1, sit: 1, mouth: .6}), c({yaw: 1.1, blink: 1}), c({yaw: 1.1, ears: -1}), c({yaw: 1.1, headYaw: 1}), c({yaw: 1.1, headYaw: -1}), c({yaw: 1.1, headPitch: 1}), c({yaw: 1.1, headPitch: -1})],
+], 200, 1.25, [L]);
+sheet('3-coats', [
+    COATS.map(k => c({yaw: .7}, k)), COATS.map(k => c({yaw: 2.2, sit: 1}, k)), COATS.map(k => c({yaw: 3.0, moving: 1, stride: .3}, k)), COATS.map(k => c({yaw: -1, moving: 1, stride: .6}, k)), COATS.map(k => c({yaw: .7, sit: 1, nap: 1, blink: 1}, k)),
+], 200, 1.25, [L, B]);
+// Real size: 80 px tall cat, on the backgrounds a desktop really has.
+const small = k => [c({yaw: 0}, k), c({yaw: .8, moving: 1, stride: .2}, k), c({yaw: 1.6, moving: 1, stride: .6}, k), c({yaw: 3.0, moving: 1, run: 1, stride: .5}, k), c({yaw: -1.6}, k), c({yaw: .9, sit: 1}, k), c({yaw: .9, sit: 1, nap: 1, blink: 1}, k), c({yaw: .5, swat: .4}, k)];
+sheet('4-real-size', [small(midnight), small(midnight), small(midnight), small(coatById('marmalade')), small(coatById('snow'))], 130, .8, [W, D, B, W, W]);
+
+// Strips for the numeric checks: 200x220 cells on transparent, origin at (100,150)... sized from EXTENT + 30 margin.
+const M = 30, cw = Math.ceil(EXTENT.left + EXTENT.right + 2 * M), ch = Math.ceil(EXTENT.up + EXTENT.down + 2 * M);
+const strips = {
+    yaw_stand: seq(180, a => P({yaw: a * T})), yaw_sit: seq(180, a => P({yaw: a * T, sit: 1})), yaw_nap: seq(180, a => P({yaw: a * T, sit: 1, nap: 1, blink: 1})),
+    walk: seq(48, a => P({moving: 1, stride: a})), gallop: seq(48, a => P({yaw: 2.8, moving: 1, run: 1, stride: a})),
+    sit: seq(40, a => P({sit: a})), nap: seq(40, a => P({sit: 1, nap: a, blink: a})),
+    swat: seq(40, a => P({swat: a})), roll: seq(80, a => P({roll: a})), stretch: seq(60, a => P({stretch: a})),
+    moving: seq(30, a => P({stride: .3, moving: a})), run: seq(30, a => P({stride: .3, moving: 1, run: a})),
+    headYaw: seq(40, a => P({headYaw: a * 2 - 1})), time: seq(60, a => P({t: a * 4})),
+    extremes: [0, .8, 1.6, 2.4, 3.1, -2.3, -1.6, -.8].flatMap(yaw => [P({yaw, moving: 1, run: 1, stride: .1, tail: 1}), P({yaw, moving: 1, run: 1, stride: .6, tail: -1}), P({yaw, roll: .35}), P({yaw, roll: .6}), P({yaw, stretch: .5}), P({yaw, swat: .2}), P({yaw, sit: 1, headPitch: -1, ears: 1})]),
+};
+const meta = {margin: M, cw, ch, extent: EXTENT, strips: {}};
+for (const [name, poses] of Object.entries(strips)) {
+    const cols = 20, rows = Math.ceil(poses.length / cols);
+    const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cw, rows * ch), cr = new Cairo.Context(s);
+    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawCat(cr, p, midnight); cr.restore(); });
+    cr.$dispose(); s.flush(); s.writeToPNG(`${out}/strip-${name}.png`);
+    meta.strips[name] = {n: poses.length, cols, wraps: ['yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch'].includes(name)};
+}
+
+// Timing at the real pixel size: 100 px tall cat at 1.25 scale.
+const px = 1.25, s = new Cairo.ImageSurface(Cairo.Format.ARGB32, 260, 260), times = [];
+const mix = [midnight, coatById('marmalade'), coatById('calico')];
+for (let i = 0; i < 900; i++) {
+    const cr = new Cairo.Context(s);
+    const t0 = GLib.get_monotonic_time();
+    cr.save(); cr.setOperator(Cairo.Operator.CLEAR); cr.paint(); cr.restore();
+    cr.translate(130, 190); cr.scale(px, px);
+    drawCat(cr, P({yaw: i * .05, moving: 1, stride: (i * .03) % 1, t: i / 60}), mix[i % 3]);
+    cr.$dispose(); s.flush();
+    if (i >= 100) times.push((GLib.get_monotonic_time() - t0) / 1000);
+}
+times.sort((a, b) => a - b);
+meta.ms = {median: times[times.length >> 1], p95: times[Math.floor(times.length * .95)]};
+GLib.file_set_contents(`${out}/meta.json`, JSON.stringify(meta));

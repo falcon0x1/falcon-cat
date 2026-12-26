@@ -1,0 +1,6 @@
+{
+    "uuid": "driver@test",
+    "name": "Laser Cat test driver",
+    "description": "Used by tools/test-shell.sh only",
+    "shell-version": ["50"]
+}

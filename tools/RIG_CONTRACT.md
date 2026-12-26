@@ -1,0 +1,35 @@
+# rig.js contract
+
+ES module for GJS. No imports except `cairo` if needed (`import Cairo from 'cairo'`) and nothing from Shell/St/Clutter.
+Pure and stateless: the same arguments always paint the same pixels (no Math.random, no module state that changes output).
+
+    export const EXTENT = {left, right, up, down};      // positive cat units from the origin that bound everything drawn, any pose
+    export function drawCat(cr, pose, coat)             // coat: see coats.js
+
+## Space
+- Origin = the point on the ground under the middle of the body. x right, y DOWN (cairo). Caller has already translated/scaled.
+- Unit: a standing cat seen from the side is ~100 units from paw soles (y≈0) to ear tips (y≈-100), and ~95-110 units nose to rump, tail extra.
+- Camera looks down at roughly 35 degrees: ground-plane depth is foreshortened (~0.55) and up on the body is up on screen (~0.82).
+- `yaw`: heading on the ground, continuous. 0 = faces screen right, PI/2 = faces the viewer (down), PI = left, -PI/2 = faces away (up).
+  Every yaw must look right; no snapping between a few fixed views, no mirrored pops.
+
+## pose (all numbers, all always present; every one may be fractional, and combinations happen during transitions)
+- yaw, t (seconds, drives breathing and idle tail sway), 
+- stride 0..1 wraps: gait phase. moving 0..1: gait amplitude (0 = standing still). run 0..1: 0 = walk, 1 = gallop (longer, lower, spine flexes).
+- sit 0..1: 0 standing, 1 sitting upright on haunches, tail wrapped/resting.
+- nap 0..1: 0 awake, 1 curled/loafed on the ground asleep, eyes closed. The brain always reaches it through sit=1; blend sit->nap.
+- swat 0..1 one-shot (0 and 1 = no swat): a front paw winds up, hits the ground just in front of the cat at ~0.4, returns. swatSide -1|1 picks the paw. Works standing and sitting.
+- roll 0..1 one-shot (0 and 1 = normal): drops onto its side, rolls over its back with paws in the air, gets back up.
+- stretch 0..1 one-shot (0 and 1 = normal): front paws reach forward, chest down, rump up, then recover.
+- mouth 0..1 (meow), blink 0..1 (1 = closed), ears -1..1 (-1 flattened back, 1 perked), headYaw -1..1 and headPitch -1..1 (look relative to the body, about +-50 and +-25 degrees), tail -1..1 (extra tail swing)
+
+## Look
+- Sticker cat: one continuous outline of `coat.outline`, ~4 units wide, round the whole silhouette (never between body parts), over a soft drop shadow on the ground.
+- Flat fills plus sparse interior contour lines in `coat.line` where one part overlaps another, so limbs read on a black cat.
+- It is shown at 64-128 px tall most of the time. Big readable head and ears (head ~40% of height), big eyes, clear legs. Charming first, anatomical second.
+- Organic silhouette: neck, shoulders, haunches and tail flow into each other; no visible balls or sausage joints.
+- ORIGINAL character. Do not look at, copy or imitate any existing product's cat art, including catcursor.space.
+
+## Budget
+- drawCat <= 1.2 ms median in gjs at 160x160 px. It runs inside the compositor process every frame.
+- No text, no images, no temporary surfaces larger than needed. Dispose anything that needs it.

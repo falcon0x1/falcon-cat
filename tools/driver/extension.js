@@ -1,0 +1,316 @@
+// Test driver: moves a virtual mouse inside the throwaway shell and checks what Laser Cat does.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const UUID = 'laser-cat@local';
+const OUT = GLib.getenv('TEST_OUT');
+const SCENARIO = GLib.getenv('TEST_SCENARIO');
+const lines = [];
+const say = s => {
+    lines.push(s);
+    GLib.file_set_contents(`${OUT}/report.txt`, `${lines.join('\n')}\n`);
+};
+const ok = (cond, what) => say(`${cond ? 'ok  ' : 'FAIL'} ${what}`);
+const sleep = ms => new Promise(resolve => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    });
+});
+const now = () => GLib.get_monotonic_time();
+const client = () => {
+    try {
+        return new TextDecoder().decode(GLib.file_get_contents(`${OUT}/client.txt`)[1]).trim().split('\n');
+    } catch {
+        return [];
+    }
+};
+const count = word => client().filter(l => l === word).length;
+
+async function shot(name) {
+    const stream = Gio.File.new_for_path(`${OUT}/${name}.png`).replace(null, false, 0, null);
+    await new Promise(resolve => {
+        new Shell.Screenshot().screenshot(false, stream, (o, res) => {
+            try {
+                o.screenshot_finish(res);
+            } catch (e) {
+                say(`FAIL screenshot ${name}: ${e}`);
+            }
+            resolve();
+        });
+    });
+    stream.close(null);
+}
+
+export default class Driver extends Extension {
+    enable() {
+        // The shell re-enables extensions while cycling others; run only once.
+        if (this._started)
+            return;
+        this._started = true;
+        this._run()
+            .catch(e => say(`FAIL driver threw ${e}\n${e.stack}`))
+            .finally(() => global.context.terminate());
+    }
+
+    disable() {}
+
+    async _run() {
+        await sleep(1200);
+        Main.overview.hide();
+        await sleep(700);
+
+        const ext = Main.extensionManager.lookup(UUID);
+        if (ext?.state !== 1) {
+            say(`FAIL extension state ${ext?.state}: ${ext?.error}`);
+            return;
+        }
+        const cat = ext.stateObj;
+        const settings = cat._settings;
+        const overlay = () => cat._overlay;
+        const pose = () => overlay()._brain.pose;
+        const dotAt = () => {
+            const {translation_x: dx, translation_y: dy, width, height} = overlay()._dot;
+            return [dx + width / 2, dy + height / 2];
+        };
+
+        const tracker = global.backend.get_cursor_tracker();
+        const seat = global.stage.get_context().get_backend().get_default_seat();
+        const mouse = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        let x = 300, y = 300;
+        const move = async (nx, ny, ms = 0) => {
+            const n = Math.max(1, Math.round(ms / 8)), [sx, sy] = [x, y];
+            for (let i = 1; i <= n; i++) {
+                x = sx + (nx - sx) * i / n;
+                y = sy + (ny - sy) * i / n;
+                mouse.notify_absolute_motion(now(), x, y);
+                if (ms)
+                    await sleep(8);
+            }
+        };
+        const press = (button, down) => mouse.notify_button(now(), button,
+            down ? Clutter.ButtonState.PRESSED : Clutter.ButtonState.RELEASED);
+        const click = async (button = Clutter.BUTTON_PRIMARY, hold = 70) => {
+            press(button, true);
+            await sleep(hold);
+            press(button, false);
+            await sleep(120);
+        };
+
+        await move(300, 300);
+        await sleep(400);
+        ok(overlay()?._cat.visible && overlay()._dot.visible, 'cat and dot are on screen');
+        ok(!tracker.get_pointer_visible(), 'the real pointer is hidden');
+
+        const countSteps = () => {
+            let steps = 0;
+            const brain = overlay()._brain, {step} = brain;
+            brain.step = (...args) => {
+                steps++;
+                step.apply(brain, args);
+            };
+            return () => steps;
+        };
+
+        const scenarios = {};
+        scenarios.input = async () => {
+            const app = Gio.Subprocess.new(['gjs', '-m', `${this.path}/client.js`], 0);
+            for (let i = 0; i < 40 && !global.get_window_actors().length; i++)
+                await sleep(150);
+            await sleep(600);
+            global.get_window_actors()[0].meta_window.move_frame(true, 450, 200);
+            await sleep(300);
+
+            await move(800, 330, 500);
+            await sleep(60);
+            ok(Math.hypot(dotAt()[0] - 800, dotAt()[1] - 330) < 1, `the dot is exactly on the pointer (${dotAt()})`);
+            await sleep(700);
+            await shot('a-arrived');
+            await click();
+            await click();
+            await click();
+            ok(count('enter') >= 1 && count('clicked') >= 1, `an app under the dot gets hover and clicks (${client().join(' ')})`);
+
+            // The cat is drawn over this spot; it must be see-through for input.
+            const before = count('clicked');
+            await move(overlay()._brain.x, overlay()._brain.y - 30);
+            press(Clutter.BUTTON_PRIMARY, true);
+            await sleep(40);
+            press(Clutter.BUTTON_PRIMARY, false);
+            await sleep(200);
+            ok(count('clicked') === before + 1, 'clicks go through the cat');
+
+            await move(700, 300, 200);
+            await sleep(700);
+            press(Clutter.BUTTON_PRIMARY, true);
+            await sleep(300);
+            ok(pose().swat === 0.4 && overlay()._press === 1, `keeps its paw down with the button (${pose().swat})`);
+            await shot('b-swat');
+            press(Clutter.BUTTON_PRIMARY, false);
+            await sleep(500);
+            ok(pose().swat === 0 && overlay()._press === 0, '  and lifts it on release');
+            await click(Clutter.BUTTON_SECONDARY, 40);
+            ok(pose().mouth > 0, 'right click: meow');
+            await sleep(700);
+
+            const running = move(1300, 420, 420);
+            await sleep(260);
+            await shot('c-running');
+            await running;
+            for (let i = 0; i < 5; i++) {
+                await move(1180, 420, 90);
+                await move(1300, 420, 90);
+            }
+            ok(pose().roll > 0, 'shaking: roll');
+            await sleep(500);
+            await shot('d-roll');
+            await move(800, 330, 300);
+            await sleep(500);
+            await move(800, 580, 250);
+            await sleep(500);
+            ok(count('blank') >= 1 && !overlay()._cat.visible && !overlay()._dot.visible, 'disappears when an app hides the pointer');
+            ok(tracker.get_pointer_visible(), '  and lets go of the pointer');
+            await move(200, 700, 300);
+            await sleep(300);
+            ok(overlay()._cat.visible, '  and comes back');
+
+            app.force_exit();
+        };
+
+        scenarios.idle = async () => {
+            await move(1300, 420, 200);
+            await sleep(2600);
+            ok(pose().sit === 1, 'sits when the pointer rests');
+            await shot('e-sit');
+            ok(!overlay()._timeline.is_playing() && overlay()._timeoutId > 0, 'idles on the slow timer');
+            overlay()._brain._still = 8.5; // tools/test-brain.js checks the real wait
+            await sleep(2300);
+            ok(pose().nap === 1, 'naps');
+            await sleep(900);
+            await shot('f-nap');
+
+            overlay()._brain._slept = 100;
+            await sleep(300);
+            ok(!overlay()._timeline.is_playing() && !overlay()._timeoutId, 'clock fully stopped once dormant');
+            const ticks = countSteps();
+            await sleep(1000);
+            ok(ticks() === 0, 'does no work at all while dormant');
+            await click();
+            ok(ticks() > 2 && pose().swat > 0, `a click alone wakes it, without any movement (${ticks()} steps)`);
+        };
+
+        scenarios.wake = async () => {
+            await move(1300, 420, 200);
+            await sleep(2600);
+            overlay()._brain._still = 8.5;
+            await sleep(2300);
+            overlay()._brain._slept = 100;
+            await sleep(300);
+            const ticks = countSteps();
+            await move(1310, 425, 100);
+            await sleep(200);
+            ok(ticks() > 5 && pose().stretch > 0, `a nudge wakes it with a stretch (${ticks()} steps)`);
+            await sleep(300);
+            await shot('g-stretch');
+            await sleep(1500);
+
+        };
+
+        scenarios.lifecycle = async () => {
+            for (const [coat, size] of [['marmalade', 200], ['siamese', 48], ['calico', 120], ['tuxedo', 84], ['snow', 84], ['ash', 84]]) {
+                settings.set_string('coat', coat);
+                settings.set_int('size', size);
+                await sleep(250);
+                await shot(`h-${coat}`);
+            }
+            settings.set_string('coat', 'midnight');
+            ok(cat._coatMenu.label.text === 'Coat: Midnight', 'the menu follows the setting');
+            cat._indicator.menu.open();
+            cat._coatMenu.menu.open(false);
+            await sleep(500);
+            await shot('i-menu');
+            cat._indicator.menu.close();
+            await sleep(400);
+
+            settings.set_boolean('keep-pointer', true);
+            await sleep(150);
+            ok(tracker.get_pointer_visible() && overlay()._cat.visible && !overlay()._dot.visible, 'keep-pointer: normal pointer plus cat');
+            settings.set_boolean('keep-pointer', false);
+            await sleep(100);
+            ok(!tracker.get_pointer_visible() && overlay()._dot.visible, '  and back to the dot');
+            settings.set_boolean('sounds', true);
+            await click(Clutter.BUTTON_SECONDARY);
+            await sleep(300);
+            settings.set_boolean('sounds', false);
+
+            const opened = Main.screenshotUI.open();
+            ok(!overlay()._cat.visible, 'left out of the picture the screenshot tool takes');
+            await opened;
+            await sleep(400);
+            ok(overlay()._cat.visible, '  and back right after');
+            await shot('j-screenshot-ui');
+            Main.screenshotUI.close(true);
+            await sleep(300);
+            Main.overview.show();
+            await sleep(900);
+            await shot('k-overview');
+            Main.overview.hide();
+            await sleep(600);
+
+            const children = global.stage.get_n_children();
+            settings.set_boolean('paused', true);
+            await sleep(200);
+            ok(!overlay() && tracker.get_pointer_visible() && global.stage.get_n_children() === children - 2,
+                'paused: normal pointer, nothing left on the stage');
+            await shot('l-paused');
+            settings.set_boolean('paused', false);
+            await sleep(200);
+            ok(overlay() && !tracker.get_pointer_visible(), 'unpaused');
+
+            for (let i = 0; i < 25; i++) {
+                Main.extensionManager.disableExtension(UUID);
+                Main.extensionManager.enableExtension(UUID);
+                await sleep(15);
+            }
+            await sleep(400);
+            const {state} = Main.extensionManager.lookup(UUID);
+            ok(state === 1 && global.stage.get_n_children() === children, `survives 25 off/on cycles (state ${state})`);
+            Main.extensionManager.disableExtension(UUID);
+            await sleep(300);
+            ok(tracker.get_pointer_visible() && global.stage.get_n_children() === children - 2 && !Main.panel.statusArea[UUID],
+                'disabled: pointer restored, no leftovers');
+        };
+
+        // Cost of the cat while the pointer never rests, as the compositor sees it.
+        scenarios.speed = async () => {
+            const ms = [], brainOverlay = overlay();
+            const time = (name, target = brainOverlay) => {
+                const original = target[name];
+                target[name] = (...args) => {
+                    const t = now();
+                    original.apply(target, args);
+                    ms.push((now() - t) / 1000);
+                };
+            };
+            time('_paintCat');
+            const start = now();
+            for (let i = 0; i < 12; i++)
+                await move(200 + Math.random() * global.stage.width * 0.8, 100 + Math.random() * global.stage.height * 0.8, 350);
+            const secs = (now() - start) / 1e6;
+            ms.sort((a, b) => a - b);
+            const [mid, p95] = [0.5, 0.95].map(q => ms[Math.floor(ms.length * q)]);
+            const rate = ms.length / secs;
+            ok(rate < 70, `draws it at most once per frame (${rate.toFixed(0)}/s at ${global.stage.width}x${global.stage.height})`);
+            ok(mid < 2 && p95 < 4, `drawing the cat takes ${mid.toFixed(2)} ms (95%: ${p95.toFixed(2)} ms)`);
+            await shot('m-speed');
+        };
+
+        await scenarios[SCENARIO]();
+        say('DONE');
+    }
+}

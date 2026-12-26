@@ -1,0 +1,26 @@
+// Every colour is [r, g, b] in 0..1. `pattern` tells the rig which markings to
+// draw on top of `base`: solid | tabby | tuxedo | siamese | calico.
+const hex = s => [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
+
+const coat = (id, name, pattern, c) => Object.freeze({
+    id, name, pattern,
+    base: hex(c.base),       // main fur
+    mark: hex(c.mark),       // stripes, patches, points
+    belly: hex(c.belly),     // chest, muzzle, socks where the pattern has them
+    line: hex(c.line),       // interior contour lines between body parts
+    eye: hex(c.eye),         // iris
+    nose: hex(c.nose),       // nose, inner ear, tongue
+    outline: hex(c.outline), // sticker edge around the whole silhouette
+});
+
+export const COATS = Object.freeze([
+    coat('midnight', 'Midnight', 'solid', {base: '17161c', mark: '2b2933', belly: '2b2933', line: '4a4756', eye: 'f4b63f', nose: '6d5560', outline: 'fbfaf5'}),
+    coat('marmalade', 'Marmalade', 'tabby', {base: 'e8944a', mark: 'c26a27', belly: 'fbe6cb', line: 'a4541b', eye: '4d8f5b', nose: 'd9706a', outline: 'fffaf2'}),
+    coat('tuxedo', 'Tuxedo', 'tuxedo', {base: '1d1c22', mark: '2f2d37', belly: 'f6f3ec', line: '504d5c', eye: '9ccf5a', nose: 'dd8f92', outline: 'fbfaf5'}),
+    coat('ash', 'Ash', 'tabby', {base: '8b919c', mark: '5f6572', belly: 'dfe2e6', line: '4c515d', eye: 'e7c24a', nose: 'c98a8c', outline: 'fbfbfa'}),
+    coat('siamese', 'Siamese', 'siamese', {base: 'efe2cf', mark: '5a4136', belly: 'fbf4e8', line: 'b79f86', eye: '4a9be0', nose: '7a5348', outline: 'ffffff'}),
+    coat('calico', 'Calico', 'calico', {base: 'f7f2ea', mark: 'df8a42', belly: '2a262b', line: 'b9ab9a', eye: '6aa35a', nose: 'e0908e', outline: 'ffffff'}),
+    coat('snow', 'Snow', 'solid', {base: 'f4f3f0', mark: 'dedbd5', belly: 'ffffff', line: 'b3aea6', eye: '58a7d8', nose: 'e9a3a3', outline: '3a3842'}),
+]);
+
+export const coatById = id => COATS.find(c => c.id === id) ?? COATS[0];

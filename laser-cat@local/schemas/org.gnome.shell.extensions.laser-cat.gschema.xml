@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.laser-cat" path="/org/gnome/shell/extensions/laser-cat/">
+    <key name="paused" type="b">
+      <default>false</default>
+      <summary>Hide the cat and use the normal pointer</summary>
+    </key>
+    <key name="coat" type="s">
+      <default>'midnight'</default>
+      <summary>Which cat: an id from coats.js</summary>
+    </key>
+    <key name="size" type="i">
+      <range min="48" max="200"/>
+      <default>84</default>
+      <summary>Height of the standing cat, in pixels</summary>
+    </key>
+    <key name="keep-pointer" type="b">
+      <default>false</default>
+      <summary>Keep the normal pointer instead of the laser dot</summary>
+    </key>
+    <key name="sounds" type="b">
+      <default>false</default>
+      <summary>Meow, chirp and purr</summary>
+    </key>
+  </schema>
+</schemalist>
