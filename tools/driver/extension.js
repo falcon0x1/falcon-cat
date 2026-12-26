@@ -1,4 +1,4 @@
-// Test driver: moves a virtual mouse inside the throwaway shell and checks what Laser Cat does.
+// Test driver: moves a virtual mouse inside the throwaway shell and checks what Falcon Cat does.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -7,7 +7,7 @@ import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const UUID = 'laser-cat@local';
+const UUID = 'falcon-cat@local';
 const OUT = GLib.getenv('TEST_OUT');
 const SCENARIO = GLib.getenv('TEST_SCENARIO');
 const lines = [];

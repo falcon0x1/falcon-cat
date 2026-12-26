@@ -1,8 +1,8 @@
 {
-    "uuid": "laser-cat@local",
-    "name": "Laser Cat",
+    "uuid": "falcon-cat@local",
+    "name": "Falcon Cat",
     "description": "Turns the mouse pointer into a laser dot with a small cat chasing it. It walks where you point, swats when you click and naps when you stop.",
     "version-name": "1.0",
     "shell-version": ["50"],
-    "settings-schema": "org.gnome.shell.extensions.laser-cat"
+    "settings-schema": "org.gnome.shell.extensions.falcon-cat"
 }

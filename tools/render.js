@@ -9,7 +9,7 @@ const [rigPath, out] = System.programArgs;
 const uri = p => Gio.File.new_for_commandline_arg(p).get_uri();
 const {drawCat, EXTENT} = await import(uri(rigPath));
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
-const {COATS, coatById} = await import(uri(`${here}/../laser-cat@local/coats.js`));
+const {COATS, coatById} = await import(uri(`${here}/../falcon-cat@local/coats.js`));
 GLib.mkdir_with_parents(out, 0o755);
 
 const REST = {yaw: 0.35, t: 0.6, stride: 0, moving: 0, run: 0, sit: 0, nap: 0, swat: 0, swatSide: 1, roll: 0,

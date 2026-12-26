@@ -1,4 +1,4 @@
-// Laser Cat: settings, panel menu and sounds. The drawing lives in overlay.js.
+// Falcon Cat: settings, panel menu and sounds. The drawing lives in overlay.js.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -17,7 +17,7 @@ const MIN_SIZE = 48, MAX_SIZE = 200;
 
 const css = rgb => `rgb(${rgb.map(v => Math.round(v * 255)).join(',')})`;
 
-export default class LaserCatExtension extends Extension {
+export default class FalconCatExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._buildMenu();
@@ -82,13 +82,13 @@ export default class LaserCatExtension extends Extension {
         if (!this._settings.get_boolean('sounds'))
             return;
         const file = this.dir.get_child('sounds').get_child(`${name}.wav`);
-        global.display.get_sound_player().play_from_file(file, 'Laser Cat', null);
+        global.display.get_sound_player().play_from_file(file, 'Falcon Cat', null);
     }
 
     _buildMenu() {
         this._indicator = new PanelMenu.Button(0.5, this.metadata.name);
         this._icon = new St.Icon({
-            gicon: Gio.icon_new_for_string(`${this.path}/icons/laser-cat-symbolic.svg`),
+            gicon: Gio.icon_new_for_string(`${this.path}/icons/falcon-cat-symbolic.svg`),
             style_class: 'system-status-icon',
         });
         this._indicator.add_child(this._icon);

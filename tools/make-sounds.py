@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Synthesises laser-cat@local/sounds/*.wav: harmonics of a pitch glide, shaped by moving formants."""
+"""Synthesises falcon-cat@local/sounds/*.wav: harmonics of a pitch glide, shaped by moving formants."""
 import wave
 from pathlib import Path
 import numpy as np
 
 SR = 44100
-OUT = Path(__file__).resolve().parent.parent / "laser-cat@local/sounds"
+OUT = Path(__file__).resolve().parent.parent / "falcon-cat@local/sounds"
 rng = np.random.default_rng(4)
 
 

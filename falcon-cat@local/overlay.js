@@ -15,7 +15,7 @@ const PRESS_TIME = 0.12;     // s, for the dot to shrink while a button is down
 const MAX_REPAINT_HZ = 62;   // the cat is moved every frame but redrawn at most this often
 
 const Canvas = GObject.registerClass(
-class LaserCatCanvas extends St.DrawingArea {
+class FalconCatCanvas extends St.DrawingArea {
     _init(paint) {
         super._init({reactive: false});
         this._paint = paint;

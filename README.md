@@ -1,4 +1,4 @@
-# Laser Cat
+# Falcon Cat
 
 Your mouse pointer becomes a red laser dot, and a small cat chases it around the desktop.
 It is a GNOME Shell extension for GNOME 50, and works on Wayland.
@@ -40,15 +40,15 @@ screen, while the screen magnifier is on, and in pictures taken with the screens
 
 ## If something goes wrong
 
-    gnome-extensions disable laser-cat@local
+    gnome-extensions disable falcon-cat@local
 
 brings the normal pointer back at once.
 
 ## For tinkering
 
-- `laser-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
+- `falcon-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
   screen, `extension.js` is the menu, `coats.js` has the colours.
 - `gjs -m tools/test-brain.js` checks the behaviour. `tools/test-shell.sh` runs the extension in
   throwaway headless shells with a virtual mouse, away from your session.
-- `gjs -m tools/render.js laser-cat@local/rig.js <folder>` then `tools/check.py <folder>` renders
+- `gjs -m tools/render.js falcon-cat@local/rig.js <folder>` then `tools/check.py <folder>` renders
   every pose and checks the drawing.

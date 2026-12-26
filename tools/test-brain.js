@@ -1,6 +1,6 @@
 // gjs -m tools/test-brain.js : behaviour checks with a simulated pointer.
 import System from 'system';
-import {CatBrain, STANDOFF_U} from '../laser-cat@local/brain.js';
+import {CatBrain, STANDOFF_U} from '../falcon-cat@local/brain.js';
 
 let failed = 0;
 const ok = (cond, what) => { print(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failed++; };

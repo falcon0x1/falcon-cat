@@ -1,8 +1,8 @@
 #!/bin/bash
-# ./install.sh            install Laser Cat for this user and switch it on
+# ./install.sh            install Falcon Cat for this user and switch it on
 # ./install.sh --remove   switch it off and uninstall it
 set -euo pipefail
-uuid=laser-cat@local
+uuid=falcon-cat@local
 here=$(cd "$(dirname "$0")" && pwd)
 
 # Edit the list of enabled extensions without disturbing the others.
@@ -26,13 +26,13 @@ if [ "${1:-}" = "--remove" ]; then
     installed=${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$uuid
     gnome-extensions uninstall "$uuid" 2>/dev/null || true
     if [ -d "$installed" ]; then gio trash "$installed"; fi
-    echo "Laser Cat is gone. Your normal pointer is back."
+    echo "Falcon Cat is gone. Your normal pointer is back."
     exit 0
 fi
 
 major=$(gnome-shell --version | grep -oE '[0-9]+' | head -1)
 if ! grep -q "\"$major\"" "$here/$uuid/metadata.json"; then
-    echo "Laser Cat is made for GNOME 50; this is GNOME $major. Not installing." >&2
+    echo "Falcon Cat is made for GNOME 50; this is GNOME $major. Not installing." >&2
     exit 1
 fi
 
