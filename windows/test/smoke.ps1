@@ -20,6 +20,7 @@ public static class Win {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetStyle(IntPtr w, int index);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
     public static int Hotspot(int id) {
         Icon i; if (!GetIconInfo(LoadCursorW(IntPtr.Zero, (IntPtr)id), out i)) return -1;
         DeleteObject(i.Mask); DeleteObject(i.Colour); return i.X;
@@ -39,7 +40,8 @@ function Check($good, $what) {
 function Shot($name) {
     $b = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
     $g = [System.Drawing.Graphics]::FromImage($b)
-    $g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+    $g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size,
+        [System.Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt') # or see-through windows are left out
     $g.Dispose()
     $b.Save((Join-Path $out "$name.png"))
     $b
@@ -81,6 +83,7 @@ try {
     Check ($r.L -eq $screen.Left -and $r.R -eq $screen.Right -and $r.T -eq $screen.Top -and $r.B -eq $screen.Bottom) "covers the desktop ($($r.L),$($r.T) - $($r.R),$($r.B))"
     $style = [Win]::GetStyle($w, -20).ToInt64()
     Check (($style -band 0x080800A8) -eq 0x080800A8) ('clicks go through, on top, never focused, not in Alt+Tab (0x{0:x})' -f $style)
+    Check ([Win]::IsWindowVisible($w)) "is a visible window"
     Check ([Win]::GetForegroundWindow() -eq $front) "leaves the focus where it was"
 
     $a = Shot '1-start'
@@ -119,6 +122,16 @@ try {
     Start-Sleep 2
     Check ([Win]::Hotspot(32512) -eq $normal) "after a crash the normal pointer comes back"
     Check ((Cats).Count -eq 0) "and nothing keeps running ($((Cats).Count))"
+
+    if ($script:failed) {
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+        $again = Start-Process $app -PassThru
+        Start-Sleep 8
+        $script:report += "     the page says: $(node "$PSScriptRoot/inspect.mjs" 2>&1)"
+        (Shot '5-inspect').Dispose()
+        Stop-Process -Id $again.Id -Force
+        Start-Sleep 2
+    }
 
     Start-Process (Join-Path $env:LOCALAPPDATA 'Falcon Cat\uninstall.exe') '/S' -Wait
     Start-Sleep 3
