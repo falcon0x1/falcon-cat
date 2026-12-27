@@ -8,7 +8,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {CatBrain} from './brain.js';
-import {coatById} from './coats.js';
+import {dress} from './coats.js';
 import {dotStyle, drawDot, isArrow} from './dot.js';
 import {drawDust, drawHearts, drawStars, drawSweat, drawWord, drawZs} from './effects.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
@@ -41,6 +41,7 @@ export class Overlay {
     /**
      * @param {object} params
      * @param {string} params.coat - an id from coats.js
+     * @param {string} params.eyes - an id from coats.js
      * @param {string} params.dot - an id from dot.js
      * @param {string} params.pointer - an id from pointers.js
      * @param {boolean} params.funny - jokes when you click
@@ -48,11 +49,12 @@ export class Overlay {
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with 'meow', 'purr' or 'chirp'
      */
-    constructor({coat, dot, pointer, funny, size, keepPointer, onSound}) {
+    constructor({coat, eyes, dot, pointer, funny, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
-        this._coat = coatById(coat);
+        this._eyes = eyes;
+        this._coat = dress(coat, eyes);
         this._dotId = dot;
         this._pointer = pointerById(pointer).id;
         this._shape = {kind: 'arrow'}; // what the pointer means, from shapes.js; null = leave it to the real one
@@ -116,8 +118,13 @@ export class Overlay {
         this._dot.destroy();
     }
 
+    setEyes(id) {
+        this._eyes = id;
+        this.setCoat(this._coat.id);
+    }
+
     setCoat(id) {
-        this._coat = coatById(id);
+        this._coat = dress(id, this._eyes);
         this._cat.queue_repaint();
         this._dot.queue_repaint();
         this._wake();

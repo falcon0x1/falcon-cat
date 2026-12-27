@@ -237,6 +237,21 @@ export default class Driver extends Extension {
                 await shot(`h-${coat}`);
             }
             settings.set_string('coat', 'midnight');
+            settings.set_string('eyes', 'rings');
+            await sleep(300);
+            ok(cat._eyesMenu.label.text === 'Eyes: Rings' && overlay()._coat.eyes === 'rings', 'ring eyes');
+            settings.set_string('coat', 'tuxedo');
+            ok(overlay()._coat.eyes === 'rings' && overlay()._coat.id === 'tuxedo', '  and they stay on another cat');
+            settings.set_string('coat', 'midnight');
+            await shot('h-rings');
+            settings.set_string('eyes', 'match');
+            ok(overlay()._coat.eyes === 'bright', '  and back');
+            settings.set_string('coat', 'shadow');
+            ok(overlay()._coat.eyes === 'rings' && cat._coatMenu.label.text === 'Coat: Shadow', 'the shadow brings its own ring eyes');
+            await move(420, 330, 300);
+            await sleep(1500);
+            await shot('h-shadow');
+            settings.set_string('coat', 'midnight');
             ok(cat._coatMenu.label.text === 'Coat: Midnight', 'the menu follows the setting');
             cat._indicator.menu.open();
             cat._coatMenu.menu.open(false);

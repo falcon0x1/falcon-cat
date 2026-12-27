@@ -74,6 +74,12 @@ const going = (o, f = {}) => seq(8, a => c({yaw: .35, moving: 1, stride: a, t: a
 sheet('7-gaits', [going({}), going({trot: 1}), going({prance: 1}), going({sneak: 1}), going({weary: 1}),
     going({run: 1}), going({run: 1, bound: 1}), going({run: 1, wild: 1}), seq(8, a => c({yaw: .35, moving: 1 - a, run: 1 - a, stride: .3, skid: a})),
 ], 200, 1.1, [L]);
+const ringed = id => ({...coatById(id), eyes: 'rings'}), rc = (o, id = 'midnight') => c(o, ringed(id));
+sheet('8-ring-eyes', [
+    [.6, 1.1, 1.57, 2.2].map(yaw => rc({yaw, sit: 1})).concat([rc({yaw: 1.1, angry: 1}), rc({yaw: 1.1, blink: .5}), rc({yaw: 1.1, jump: .4}), rc({yaw: 1.2, dizzy: 1})]),
+    COATS.map(({id}) => rc({yaw: 1.1, sit: 1}, id)),
+    [c({yaw: 1.9, sit: 1}), c({yaw: .35, moving: 1, stride: .3}), c({yaw: .5, moving: 1, run: 1, stride: .6}), c({yaw: 1.1, sit: 1, mouth: 1}), c({yaw: 1.1, happy: 1, sit: 1}), c({yaw: .7, sit: 1, nap: 1, blink: 1}), c({yaw: -1.2}), c({yaw: 1, both: 1, swat: .4, angry: 1})].map(x => ({...x, coat: coatById('shadow')})),
+], 200, 1.1, [L]);
 // Real size: 80 px tall cat, on the backgrounds a desktop really has.
 const small = k => [c({yaw: 0}, k), c({yaw: .8, moving: 1, stride: .2}, k), c({yaw: 1.6, moving: 1, stride: .6}, k), c({yaw: 3.0, moving: 1, run: 1, stride: .5}, k), c({yaw: -1.6}, k), c({yaw: .9, sit: 1}, k), c({yaw: .9, sit: 1, nap: 1, blink: 1}, k), c({yaw: .5, swat: .4}, k)];
 sheet('4-real-size', [small(midnight), small(midnight), small(midnight), small(coatById('marmalade')), small(coatById('snow'))], 130, .8, [W, D, B, W, W]);

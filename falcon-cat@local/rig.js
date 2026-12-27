@@ -521,7 +521,7 @@ export function drawCat(cr_, pose, coat) {
         const c = pattern === 'siamese' ? mark : pattern === 'calico' ? (e.s > 0 ? mark : belly) : base;
         wrapPoints(e.P, LW, e.front); fill(line);
         wrapPoints(e.P); fill(c);
-        if (e.vis > 0) { poly(e.I); fill(pal.inner, e.vis); }
+        if (e.vis > 0 && !coat.plain) { poly(e.I); fill(pal.inner, e.vis); }
     };
     for (const e of ears) if (!e.front) paintEar(e);
     // the jaw line over the body: the head shape slid towards the chin, so it tapers away at the nape
@@ -564,6 +564,7 @@ export function drawCat(cr_, pose, coat) {
     const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap) * (1 - clamp(pose.reach)), smooth(0, .5, happy), .92 * wash, .5 * weary);
     const arch = smooth(.4, 1, happy);        // a happy closed eye curves up, a sleepy one down
     const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
+    const rings = coat.eyes === 'rings';
     const brow = (x, s) => 1.15 + angry * (.75 * x * s - .75);     // a cross look: the inner ends come down
     for (const s of [1, -1]) {
         const E = skull.frame(s * .47, 0), show = smooth(.17, .28, E.facing);
@@ -576,13 +577,18 @@ export function drawCat(cr_, pose, coat) {
         if (blink < .97) {
             disc(0, 0, 1.1, 1.1, 24, 1.1); fill(pal.ring, show);
             disc(0, 0, .97, .97, 24); fill(coat.eye, show);
-            disc(0, .03, .66 * (1 - .5 * max(startled, wild)), .8 * (1 - .5 * max(startled, wild)), 20); fill(pal.pupil, show * (1 - dizzy));
-            disc(-.28, .4, .3, .28, 12); fill(pal.white, show * (1 - dizzy));
-            disc(.3, -.42, .15, .14, 10); fill(pal.white, show * .85 * (1 - dizzy));
+            const wide = max(startled, wild);
+            if (rings) {                      // a thin ring round the dark: a fright thickens it
+                const k = .7 * (1 - .4 * wide); disc(0, 0, k, k, 24); fill(pal.pupil, show);
+            } else {
+                disc(0, .03, .66 * (1 - .5 * wide), .8 * (1 - .5 * wide), 20); fill(pal.pupil, show * (1 - dizzy));
+                disc(-.28, .4, .3, .28, 12); fill(pal.white, show * (1 - dizzy));
+                disc(.3, -.42, .15, .14, 10); fill(pal.white, show * .85 * (1 - dizzy));
+            }
             if (dizzy > 0) {                  // a spiral where the pupil was
                 const P = [];
                 for (let i = 0; i <= 26; i++) { const k = i / 26, a = s * (k * 2.2 * TAU - pose.t * 7), y = .82 * k * sin(a); P.push(E.at(.32 * .82 * k * cos(a), .385 * min(y, lid(.82 * k * cos(a))))); }
-                trace(P); stroke(pal.pupil, 2, show * dizzy);
+                trace(P); stroke(rings ? coat.eye : pal.pupil, 2, show * dizzy);
             }
         }
         if (angry > 0 && blink < .5) { const P = []; for (let i = 0; i <= 8; i++) { const x = i / 4 - 1; P.push(E.at(.34 * x, .385 * min(rim(x), brow(x, s)))); } trace(P); stroke(pal.lid, 2.2, show * angry); }
@@ -597,11 +603,13 @@ export function drawCat(cr_, pose, coat) {
             poly(P); cr.setLineWidth(1.5); ink(pal.ring); cr.strokePreserve(); fill(pal.mouthIn);
             poly(Q); fill(pal.tongue);
         }
-        poly([snout.on(1, -.34, .62), snout.on(1, 0, .68), snout.on(1, .34, .62), snout.on(1, .1, .3), snout.on(1, -.1, .3)]);
-        cr.setLineWidth(1.6); ink(coat.nose); cr.fillPreserve(); cr.stroke();
-        trace([snout.on(1, 0, .3), snout.on(1, 0, 0)]);
-        for (const s of [1, -1]) trace([snout.on(1, 0, 0), snout.on(1, s * .16, -.16), snout.on(1, s * .36, -.14), snout.on(1, s * .5, .04)]);
-        stroke(pal.mouth, 1.5);
+        if (!coat.plain) {
+            poly([snout.on(1, -.34, .62), snout.on(1, 0, .68), snout.on(1, .34, .62), snout.on(1, .1, .3), snout.on(1, -.1, .3)]);
+            cr.setLineWidth(1.6); ink(coat.nose); cr.fillPreserve(); cr.stroke();
+            trace([snout.on(1, 0, .3), snout.on(1, 0, 0)]);
+            for (const s of [1, -1]) trace([snout.on(1, 0, 0), snout.on(1, s * .16, -.16), snout.on(1, s * .36, -.14), snout.on(1, s * .5, .04)]);
+            stroke(pal.mouth, 1.5);
+        }
     }
     // a raised paw comes in front of the face, paw first
     for (const L of legs) if (L.over > 0 && L.raise > .2) paintLeg(L, true, lerp(L.P.length - 2.4, 1.6, smooth(.2, .7, L.raise)), L.over);

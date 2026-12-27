@@ -9,6 +9,10 @@
       <default>'midnight'</default>
       <summary>Which cat: an id from coats.js</summary>
     </key>
+    <key name="eyes" type="s">
+      <default>'match'</default>
+      <summary>What its eyes look like: an id from coats.js</summary>
+    </key>
     <key name="dot" type="s">
       <default>'match'</default>
       <summary>Colour of the dot: an id from dot.js</summary>

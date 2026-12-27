@@ -3,7 +3,7 @@
 Your mouse pointer becomes a dot, and a small cat chases it around the desktop.
 It is a GNOME Shell extension for GNOME 50, and works on Wayland.
 
-![The seven coats](docs/coats.png)
+![The eight coats](docs/coats.png)
 
 ## Install
 
@@ -54,7 +54,8 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
 ## The cat icon in the top bar
 
 - **Pause the cat**: normal pointer back, cat gone.
-- **Coat** and **Size**: seven cats, 48 to 200 pixels tall.
+- **Coat** and **Size**: eight cats, 48 to 200 pixels tall. Shadow is a plain black silhouette.
+- **Eyes**: bright ones with a sparkle, or thin rings. They match the cat unless you pick one.
 - **Dot**: the colour of the dot. It matches the cat unless you pick black, white, gold or a red,
   green or blue laser.
 - **Resize, link and text**: what the pointer turns into there. Paws, a tail, the dot with small
