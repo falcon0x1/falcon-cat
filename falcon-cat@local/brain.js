@@ -65,6 +65,7 @@ export class CatBrain {
     constructor({size, onSound = () => {}, random = Math.random}) {
         this._onSound = onSound;
         this._funny = true;
+        this._lithe = false;
         this._random = random;
         this.setSize(size);
         this.place(0, 0);
@@ -93,7 +94,7 @@ export class CatBrain {
         this._snoring = 0;
         this._stride = 0;
         this._yaw = 0;
-        this._sit = this._nap = this._moving = this._run = 0;
+        this._sit = this._nap = this._moving = this._run = this._rush = 0;
         this._swat = this._roll = this._stretch = this._meow = 0;
         this._swatSide = 1;
         this._blink = 0;
@@ -148,6 +149,15 @@ export class CatBrain {
      */
     setFunny(on) {
         this._funny = on;
+    }
+
+    /**
+     * Moves like one long wave: sets off gently and breaks into a run early, with few, long strides.
+     *
+     * @param {boolean} on
+     */
+    setLithe(on) {
+        this._lithe = on;
     }
 
     _between(lo, hi) {
@@ -428,7 +438,7 @@ export class CatBrain {
             vy = ey / left * v;
         }
         // Speeds up like an animal but brakes at once, or it would overrun the dot.
-        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? 12 : 50;
+        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe ? 7.5 : 12 : 50;
         this._vx = ease(this._vx, vx, grip, dt);
         this._vy = ease(this._vy, vy, grip, dt);
         this.x += this._vx * dt;
@@ -437,7 +447,7 @@ export class CatBrain {
         const groundU = Math.hypot(this._vx, this._vy / GROUND) / k;
         // The last stretch of a gallop is a leap.
         this._sinceHop += dt;
-        if (!this._hop && !this._skid && this._walking && this._run > 0.6 && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
+        if (!this._hop && !this._skid && this._walking && this._rush > 0.6 && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
             // Every other time it brakes instead, a little too late.
             if (this._skidNext)
                 this._skid = this._dust = 0.001;
@@ -449,12 +459,14 @@ export class CatBrain {
         // Circling and treading happily on the spot move the legs as well.
         const [step, pep] = this._spin ? [1, 2.6] : this._petLeft ? [0.45, 1.4] : this._chasing ? [0.9, 2] : [0, 0];
         this._moving = ease(this._moving, Math.max(step, smooth(6, 60, groundU)), 14, dt);
-        this._run = ease(this._run, this._spin ? 0.5 : smooth(260, 620, groundU), 9, dt);
+        // `rush` is how much of a hurry it is in, `run` how much of a run it looks like.
+        this._rush = ease(this._rush, this._spin ? 0.5 : smooth(260, 620, groundU), 9, dt);
+        this._run = this._lithe ? ease(this._run, this._spin ? 0.5 : smooth(120, 320, groundU), 6, dt) : this._rush;
         this._chooseGait(dt, groundU);
         // Feet match the ground covered, up to the pace where legs would only blur.
-        const strideU = 60 + 90 * this._run + 30 * this._bound * this._run + (22 * this._sneak - 12 * this._weary) * (1 - this._run);
+        const strideU = (this._lithe ? 80 : 60) + (this._lithe ? 75 : 90) * this._run + 30 * this._bound * this._run + (22 * this._sneak - 12 * this._weary) * (1 - this._run);
         const heading = Math.cos(this._yaw) * this._vx + Math.sin(this._yaw) * this._vy / GROUND;
-        const pace = Math.min(groundU / strideU, 2.6 + 1.2 * this._run);
+        const pace = Math.min(groundU / strideU, this._lithe ? 2.7 : 2.6 + 1.2 * this._run);
         this._stride += (Math.sign(heading) * pace + pep) * dt;
         this._stride -= Math.floor(this._stride);
     }
@@ -476,7 +488,7 @@ export class CatBrain {
         if (this._walkStyle === 'weary' && this._sinceWoken > WEARY_FOR)
             this._walkStyle = 'plain';
 
-        if (this._run > 0.5) {
+        if (this._rush > 0.5) {
             if (!this._runFor)
                 this._runStyle = RUNS[this._between(0, RUNS.length - 1)];
             this._runFor += dt;
@@ -484,7 +496,7 @@ export class CatBrain {
             if (this._runFor > WILD_AFTER)
                 this._runStyle = 'wild';
             this._walkStyle = 'plain';
-        } else if (this._run < 0.2) {
+        } else if (this._rush < 0.2) {
             this._runFor = 0;
         }
 
@@ -494,7 +506,7 @@ export class CatBrain {
         this._weary = level(this._weary, this._walkStyle === 'weary');
         this._trot = ease(this._trot, smooth(130, 240, groundU), 6, dt);
         this._bound = level(this._bound, this._runStyle === 'bound', 8);
-        this._wild = level(this._wild, this._runStyle === 'wild' && this._run > 0.5, 6);
+        this._wild = level(this._wild, this._runStyle === 'wild' && this._rush > 0.5, 6);
         this._skid = this._silly ? 0 : this._skid && this._skid + dt / SKID_TIME < 1 ? this._skid + dt / SKID_TIME : 0;
     }
 
@@ -526,7 +538,7 @@ export class CatBrain {
         else if (asleep || Math.abs(off) < 0.05)
             this._turning = false;
         if (this._turning) {
-            const rate = settled ? 5 : 11;
+            const rate = settled ? 5 : this._lithe ? 9 : 11;
             this._yaw += clamp(off * (1 - Math.exp(-rate * dt)), -13 * dt, 13 * dt);
             this._yaw = wrap(this._yaw);
         }

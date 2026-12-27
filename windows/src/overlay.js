@@ -9,7 +9,6 @@ import {paintScene} from './cat/scene.js';
 import {Pointer, moodOf} from './pointer.js';
 
 const PRESS_TIME = 0.12;  // s, for the dot to shrink while a button is down
-const MAX_REPAINT_HZ = 62;
 
 export class Overlay {
     /**
@@ -27,7 +26,8 @@ export class Overlay {
         this._presses = this._meows = null;
         this._down = false;
         this._frame = this._timer = 0;
-        this._lastStep = this._lastPaint = 0;
+        this._lastStep = 0;
+        this._latest = null;
         this._shown = false;
         this._brain = new CatBrain({size: settings.size, onSound});
         this.configure(settings);
@@ -41,6 +41,7 @@ export class Overlay {
         this._settings = settings;
         this._coat = dress(settings.coat, settings.eyes, settings.outline);
         this._brain.setFunny(settings.funny);
+        this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.setSize(settings.size);
         this._resize();
     }
@@ -62,7 +63,6 @@ export class Overlay {
         this._pointer.set({
             coat: this._coat, dot, pointer: pointerById(this._settings.pointer).id, visible: !paused && !keepPointer,
         }, this._scale);
-        this._lastPaint = 0;
         this.wake();
     }
 
@@ -78,14 +78,24 @@ export class Overlay {
     }
 
     _schedule() {
-        this._frame = requestAnimationFrame(async () => {
+        // Asking where the pointer is takes a moment. While it moves, each frame draws with the last
+        // answer and asks for the next, so that a slow answer never costs a frame.
+        this._frame = requestAnimationFrame(async time => {
             try {
-                this._tick(await this._system.readPointer());
+                const latest = this._latest;
+                this._latest = latest && this._ask();
+                this._tick(await (latest ?? this._ask()), time / 1000);
             } finally {
                 this._frame = 0;
                 this._shiftGear();
             }
         });
+    }
+
+    _ask() {
+        const answer = this._system.readPointer();
+        answer.catch(() => {}); // it is reported where it is used
+        return answer;
     }
 
     _shiftGear() {
@@ -96,6 +106,13 @@ export class Overlay {
         const {fps} = this._brain;
         const busy = fps === Infinity || this._press !== (this._down ? 1 : 0);
         if (busy && this._shown) {
+            this._latest ??= this._ask();
+            this._schedule();
+            return;
+        }
+        // Do not go to sleep on an old answer.
+        if (this._latest) {
+            this._latest = null;
             this._schedule();
             return;
         }
@@ -112,8 +129,8 @@ export class Overlay {
         this._canvas.style.visibility = shown ? 'visible' : 'hidden';
     }
 
-    _tick({x, y, primary, secondary, presses, meows, shape}) {
-        const now = performance.now() / 1000, dt = now - this._lastStep;
+    _tick({x, y, primary, secondary, presses, meows, shape}, now) {
+        const dt = now - this._lastStep;
         this._lastStep = now;
         if (this._scale !== devicePixelRatio)
             this._resize();
@@ -151,10 +168,7 @@ export class Overlay {
 
         const k = this._settings.size / 100;
         this._canvas.style.transform = `translate(${this._brain.x - EXTENT.left * k}px, ${this._brain.y - EXTENT.up * k}px)`;
-        if (now - this._lastPaint > 1 / MAX_REPAINT_HZ - 0.002) {
-            this._lastPaint = now;
-            this._paint();
-        }
+        this._paint();
     }
 
     _paint() {

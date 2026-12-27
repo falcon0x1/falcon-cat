@@ -72,6 +72,7 @@ export class Overlay {
 
         this._brain = new CatBrain({size, onSound});
         this._brain.setFunny(funny);
+        this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.place(...global.get_pointer());
 
         this._cat = new Canvas((cr, w, h) => this._paintCat(cr, w, h));
@@ -136,6 +137,7 @@ export class Overlay {
 
     setCoat(id) {
         this._coat = dress(id, this._eyes, this._outline);
+        this._brain.setLithe(this._coat.build === 'sleek');
         this._cat.queue_repaint();
         this._dot.queue_repaint();
         this._wake();

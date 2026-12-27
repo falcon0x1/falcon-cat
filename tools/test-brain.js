@@ -60,6 +60,15 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
   c.b.press(); c.b.release(); c.run(.1); ok(c.b.pose.swatSide === -s1, 'alternates paws'); }
 { const c = make(); c.run(30); c.b.press(); c.b.release(); c.run(.35); ok(c.b.pose.swat > 0 && c.b.pose.nap < .4 && c.b.pose.stretch === 0, 'a click wakes it into a swat'); }
 { const c = make(); c.run(.5); c.b.meow(); c.b.meow(); c.run(.15); ok(c.b.pose.mouth > .8 && c.sounds.join() === 'meow', 'meows once per right click'); }
+// A lithe cat takes fewer, longer strides at the same speed, and still gets there.
+{ const strides = lithe => { const c = make(); c.b.setLithe(lithe); c.run(.5); let n = 0, last = c.b.pose.stride;
+    c.run(2.5, t => { const s = c.b.pose.stride; n += (s - last + 1) % 1; last = s; return [800 + 280 * t, 500]; });
+    const run = c.b.pose.run; c.run(2, () => [1500, 500]); return {n: n / 2.5, run, gap: gap(c)}; };
+  const stiff = strides(false), lithe = strides(true);
+  ok(lithe.n < 2.8 && lithe.n < .8 * stiff.n, `a lithe cat takes fewer strides (${lithe.n.toFixed(1)} a second, not ${stiff.n.toFixed(1)})`);
+  ok(lithe.run > .8 && stiff.run < .4, '  and runs where another trots'); ok(lithe.gap < 1.3, `  and arrives (gap ${lithe.gap.toFixed(2)})`); }
+for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { const c = make(); c.b.setLithe(true); c.run(.4); c.jump(tx, ty); c.run(1.6);
+  const [x, y] = [c.b.x, c.b.y]; ok(gap(c) < 1.4, `lithe: reaches ${tx},${ty} (gap ${gap(c).toFixed(2)})`); c.run(1); ok(Math.hypot(c.b.x - x, c.b.y - y) < 8, '  and stands still there'); }
 { const c = make(); c.run(.3); const y0 = c.b.pose.yaw; let turned = 0, last = y0, happy = 0;
   c.run(1.2, t => { const y = c.b.pose.yaw; turned += Math.abs(Math.atan2(Math.sin(y - last), Math.cos(y - last))); last = y; happy = Math.max(happy, c.b.pose.happy); return [800 + 90 * Math.sin(t * 26), 500]; });
   ok(turned > 4, `shaking makes it run in circles (${turned.toFixed(1)} rad)`); ok(happy === 0, '  and is not taken for petting');
