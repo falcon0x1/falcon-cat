@@ -15,6 +15,9 @@ public static class Win {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern IntPtr LoadCursorW(IntPtr module, IntPtr id);
     [DllImport("user32.dll")] public static extern bool GetIconInfo(IntPtr icon, out Icon info);
+    [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr w);
+    [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr w, IntPtr dc);
+    [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint how);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
@@ -40,8 +43,12 @@ function Check($good, $what) {
 function Shot($name) {
     $b = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
     $g = [System.Drawing.Graphics]::FromImage($b)
-    $g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size,
-        [System.Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt') # or see-through windows are left out
+    # Not CopyFromScreen: that leaves out see-through windows, and refuses the flag that adds them.
+    $to = $g.GetHdc(); $from = [Win]::GetDC([IntPtr]::Zero)
+    $copied = [Win]::BitBlt($to, 0, 0, $screen.Width, $screen.Height, $from, $screen.Left, $screen.Top, 0x40CC0020)
+    [Win]::ReleaseDC([IntPtr]::Zero, $from) | Out-Null
+    $g.ReleaseHdc($to)
+    if (-not $copied) { throw 'no picture of the screen' }
     $g.Dispose()
     $b.Save((Join-Path $out "$name.png"))
     $b
