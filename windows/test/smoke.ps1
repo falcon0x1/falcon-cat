@@ -24,6 +24,19 @@ public static class Win {
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetStyle(IntPtr w, int index);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
+    [StructLayout(LayoutKind.Sequential)] public struct Cursor { public int Size, Flags; public IntPtr Handle; public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref Cursor c);
+    public static string Pointer() {
+        var c = new Cursor { Size = Marshal.SizeOf<Cursor>() }; bool ok = GetCursorInfo(ref c);
+        return ok + ", flags " + c.Flags + ", handle " + c.Handle + ", at " + c.X + "," + c.Y;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct MouseKeys { public uint Size, Flags, MaxSpeed, Time, CtrlSpeed, R1, R2; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint what, uint size, ref MouseKeys keys, uint how);
+    [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr w, uint key, byte alpha, uint flags);
+    public static bool ShowPointer() {
+        var k = new MouseKeys { Size = 28, Flags = 3, MaxSpeed = 40, Time = 3000 };
+        return SystemParametersInfoW(0x37, 28, ref k, 0);
+    }
     public static int Hotspot(int id) {
         Icon i; if (!GetIconInfo(LoadCursorW(IntPtr.Zero, (IntPtr)id), out i)) return -1;
         DeleteObject(i.Mask); DeleteObject(i.Colour); return i.X;
@@ -66,6 +79,11 @@ function Changed($before, $after, $x, $y, $reach) {
 function Cats { @(Get-Process falcon-cat -ErrorAction SilentlyContinue) }
 
 try {
+    # Without a mouse Windows hides the pointer, and the cat with it. Mouse keys bring it back.
+    $script:report += "     pointer before: $([Win]::Pointer())"
+    $keys = [Win]::ShowPointer()
+    Start-Sleep 1
+    $script:report += "     with mouse keys ($keys): $([Win]::Pointer())"
     $normal = [Win]::Hotspot(32512)
     [Win]::SetCursorPos(300, 300) | Out-Null
     Start-Sleep 1
@@ -93,6 +111,7 @@ try {
     Check ([Win]::IsWindowVisible($w)) "is a visible window"
     Check ([Win]::GetForegroundWindow() -eq $front) "leaves the focus where it was"
 
+    $script:report += "     pointer now: $([Win]::Pointer())"
     $a = Shot '1-start'
     $d = Changed $empty $a 300 300 160
     Check ($d.n -gt 300) "the cat is on the screen ($($d.n) at $($d.x),$($d.y))"
@@ -131,11 +150,17 @@ try {
     Check ((Cats).Count -eq 0) "and nothing keeps running ($((Cats).Count))"
 
     if ($script:failed) {
-        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+        $env:FALCON_CAT_BROWSER_ARGS = '--remote-debugging-port=9222'
         $again = Start-Process $app -PassThru
         Start-Sleep 8
         $script:report += "     the page says: $(node "$PSScriptRoot/inspect.mjs" 2>&1)"
-        (Shot '5-inspect').Dispose()
+        $c = Shot '5-inspect'
+        $script:report += "     on the screen then: $((Changed $empty $c 700 450 160).n) near, $((Changed $empty $c ($screen.Width - 200) 200 100).n) far"
+        $w = [Win]::FindWindowW([NullString]::Value, 'Falcon Cat')
+        [Win]::SetLayeredWindowAttributes($w, 0, 255, 2) | Out-Null
+        Start-Sleep 1
+        $c = Shot '6-layered'
+        $script:report += "     with layered attributes: $((Changed $empty $c 700 450 160).n) near, $((Changed $empty $c ($screen.Width - 200) 200 100).n) far"
         Stop-Process -Id $again.Id -Force
         Start-Sleep 2
     }

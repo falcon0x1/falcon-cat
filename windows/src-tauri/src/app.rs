@@ -88,6 +88,8 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            // For test/inspect.mjs, which needs `--remote-debugging-port`.
+            let extra = std::env::var("FALCON_CAT_BROWSER_ARGS").unwrap_or_default();
             let window = WebviewWindowBuilder::new(app, "cat", WebviewUrl::default())
                 .title("Falcon Cat")
                 .transparent(true)
@@ -99,7 +101,7 @@ pub fn run() {
                 .focused(false)
                 .focusable(false)
                 .visible(false)
-                .additional_browser_args(BROWSER_ARGS)
+                .additional_browser_args(&format!("{BROWSER_ARGS} {extra}"))
                 .build()?;
             window.set_ignore_cursor_events(true)?;
             let handle = window.hwnd()?.0 as isize;
