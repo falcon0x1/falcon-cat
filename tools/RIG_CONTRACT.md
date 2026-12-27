@@ -4,7 +4,7 @@ ES module for GJS. No imports except `cairo` if needed (`import Cairo from 'cair
 Pure and stateless: the same arguments always paint the same pixels (no Math.random, no module state that changes output).
 
     export const EXTENT = {left, right, up, down};      // positive cat units from the origin that bound everything drawn, any pose
-    export function drawCat(cr, pose, coat)             // coat: see coats.js; coat.eyes is 'bright' or 'rings'
+    export function drawCat(cr, pose, coat)             // coat: see coats.js; coat.eyes is 'bright' or 'rings', coat.build 'plush' or 'sleek'
 
 ## Space
 - Origin = the point on the ground under the middle of the body. x right, y DOWN (cairo). Caller has already translated/scaled.
@@ -22,6 +22,7 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 - roll 0..1 one-shot (0 and 1 = normal): drops onto its side, rolls over its back with paws in the air, gets back up.
 - stretch 0..1 one-shot (0 and 1 = normal): front paws reach forward, chest down, rump up, then recover.
 - reach 0..1: 1 keeps the eyes open during a stretch, for pulling at something.
+- loaf 0..1: sitting becomes lying on its belly, paws tucked in.
 - walks, shown while moving and not running: sneak (low, long careful steps), prance (high steps, head up), weary (head and
   tail down, short steps), trot (diagonal legs together). Runs: bound (both sides together, big leaps), wild (wide eyes, puffed
   tail). Each 0..1. skid 0..1 one-shot: brakes on stiff front legs.

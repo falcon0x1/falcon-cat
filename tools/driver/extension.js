@@ -196,7 +196,7 @@ export default class Driver extends Extension {
             ok(pose().sit === 1, 'sits when the pointer rests');
             await shot('e-sit');
             ok(!overlay()._timeline.is_playing() && overlay()._timeoutId > 0, 'idles on the slow timer');
-            overlay()._brain._still = 8.5; // tools/test-brain.js checks the real wait
+            overlay()._brain._still = 12.5; // tools/test-brain.js checks the real wait
             await sleep(2300);
             ok(pose().nap === 1, 'naps');
             await sleep(900);
@@ -215,7 +215,7 @@ export default class Driver extends Extension {
         scenarios.wake = async () => {
             await move(1300, 420, 200);
             await sleep(2600);
-            overlay()._brain._still = 8.5;
+            overlay()._brain._still = 12.5;
             await sleep(2300);
             overlay()._brain._slept = 100;
             await sleep(300);
@@ -251,6 +251,10 @@ export default class Driver extends Extension {
             await move(420, 330, 300);
             await sleep(1500);
             await shot('h-shadow');
+            overlay()._brain._still = 9; // too late to play or wash
+            await sleep(1200);
+            ok(pose().loaf === 1, '  and lies down like a loaf');
+            await shot('h-loaf');
             settings.set_string('coat', 'midnight');
             ok(cat._coatMenu.label.text === 'Coat: Midnight', 'the menu follows the setting');
             cat._indicator.menu.open();

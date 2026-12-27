@@ -32,8 +32,9 @@ To remove it: `./install.sh --remove`
 | twitch the dot a little | crouches, wiggles and pounces |
 | right or middle click | meows, and every third time gets a fright |
 | shake the pointer side to side | runs in circles, falls over dizzy, shakes it off |
-| stop for a second | sits down, watches the dot, washes its face |
-| stop for ten seconds | yawns, curls up and naps |
+| stop for a second | sits down, watches the dot, sometimes pats it, washes its face |
+| stop for seven seconds | tucks its paws in, like a loaf |
+| stop for a bit longer | yawns, lies down and naps |
 | nudge it after a long nap | stretches |
 
 The centre of the dot is exactly where you click. The cat keeps to one side so it does not
@@ -54,7 +55,8 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
 ## The cat icon in the top bar
 
 - **Pause the cat**: normal pointer back, cat gone.
-- **Coat** and **Size**: eight cats, 48 to 200 pixels tall. Shadow is a plain black silhouette.
+- **Coat** and **Size**: eight cats, 48 to 200 pixels tall. Shadow is plain black, slim and
+  tall-eared.
 - **Eyes**: bright ones with a sparkle, or thin rings. They match the cat unless you pick one.
 - **Dot**: the colour of the dot. It matches the cat unless you pick black, white, gold or a red,
   green or blue laser.

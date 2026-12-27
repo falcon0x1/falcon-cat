@@ -13,7 +13,8 @@ const GROUND = 0.55; // how much the camera foreshortens depth on the ground
 export const STANDOFF_U = {side: 78, toward: 44, away: 122};
 
 const SIT_AFTER = 1.1;       // seconds without moving
-const NAP_AFTER = 9;
+const LOAF_AFTER = 7;        // paws in
+const NAP_AFTER = 13;
 const DORMANT_AFTER = 45;    // seconds asleep before the picture freezes, to save power
 const STRETCH_IF_SLEPT = 5;
 const FOLLOW_RATE = 8.5;     // 1/s, how eagerly it closes the gap
@@ -28,6 +29,7 @@ const PET_LINGER = 0.9;      // seconds it stays happy after the last stroke
 const HOP_TIME = 0.36, HOP_COOLDOWN = 1.1;
 const STALK_AFTER = 0.9, STALK_TIME = 1.5, STALK_COOLDOWN = 9;
 const GROOM_TIME = 3.2, YAWN_TIME = 1.3;
+const PLAY_ODDS = 0.6, PATS = [2, 3], PAT_GAP = 0.35; // toying with a dot that lies still
 const BURST_TIME = 0.32, DUST_TIME = 0.45;
 const READY_CLICKS = 3, READY_WINDOW = 1.2, READY_TIME = 0.9, READY_POSE = 0.2;
 // Clicking jokes. A plain single click stays a plain swat most of the time.
@@ -124,6 +126,8 @@ export class CatBrain {
         this._sinceWoken = this._sincePetted = Infinity;
         this._sneak = this._prance = this._weary = this._trot = this._bound = this._wild = this._skid = 0;
         this._skidNext = false;
+        this._loaf = this._pats = this._patWait = 0;
+        this._patting = false;
         this._slamNext = false;
         this._slamming = this._missing = this._pinned = false;
         this._both = this._miss = this._angry = this._tilt = 0;
@@ -187,6 +191,11 @@ export class CatBrain {
     press() {
         this._held = true;
         this._heldFor = 0;
+        // A real click beats its own game: a pat that has already landed makes way for the swat.
+        if (this._patting && this._swat > SWAT_HIT)
+            this._swat = 0;
+        this._pats = 0;
+        this._patting = false;
         if (this._nap > 0.5)
             this._grumpy = GRUMPY_TIME;
         this._still = this._slept = 0;
@@ -553,8 +562,10 @@ export class CatBrain {
             const before = this._swat;
             this._swat = advance(this._swat, this._slamming ? SLAM_TIME : this._frenzy ? FRENZY_SWAT_TIME
                 : this._slamNext ? SWAT_TIME / 2.2 : SWAT_TIME);
-            if (before <= SWAT_HIT && this._swat > SWAT_HIT && !this._walking && !this._silly && this._clicks.length) {
-                if (this._missing) {
+            if (before <= SWAT_HIT && this._swat > SWAT_HIT && !this._walking && !this._silly && (this._clicks.length || this._patting)) {
+                if (this._patting) {
+                    this._wobble = 0.3; // only a nudge
+                } else if (this._missing) {
                     this._puzzled = PUZZLED_TIME;
                     this._say('?');
                 } else {
@@ -568,7 +579,7 @@ export class CatBrain {
             if (this._held && !this._slamNext && !this._frenzy && !this._walking && before <= SWAT_HIT && this._swat > SWAT_HIT)
                 this._swat = SWAT_HIT;
             if (!this._swat) {
-                this._slamming = this._missing = false;
+                this._slamming = this._missing = this._patting = false;
                 if (this._frenzy && !this._walking && !this._silly) {
                     this._swatSide = -this._swatSide;
                     this._swat = 0.01;
@@ -697,9 +708,24 @@ export class CatBrain {
         // Left alone, it washes its face, and yawns before it lies down.
         const idle = this._sit === 1 && !this._nap && free;
         if (!idle || this._still < SIT_AFTER) {
-            this._groom = this._yawn = 0;
-            this._nextGroom = 2.4 + this._random() * 1.2;
+            this._groom = this._yawn = this._pats = 0;
+            this._nextGroom = Math.max(2.4, this._still + 2) + this._random() * 1.2;
+            this._toy = this._random() < PLAY_ODDS;
         } else {
+            // It toys with the dot first, if it is in the mood and you are not writing.
+            if (this._toy && !this._mood && this._still > this._nextGroom && this._still < LOAF_AFTER - 2) {
+                this._toy = false;
+                this._pats = this._between(...PATS);
+                this._patWait = 0;
+                this._nextGroom = this._still + this._pats * (SWAT_TIME + PAT_GAP) + 0.3;
+            }
+            if (this._pats && !this._swat && (this._patWait -= dt) <= 0) {
+                this._pats--;
+                this._patWait = PAT_GAP;
+                this._swatSide = -this._swatSide;
+                this._swat = 0.01;
+                this._patting = true;
+            }
             if (this._groom) {
                 this._groom = Math.min(1, this._groom + dt / GROOM_TIME) % 1;
             } else if (this._still > this._nextGroom && this._still < NAP_AFTER - GROOM_TIME - YAWN_TIME) {
@@ -717,6 +743,8 @@ export class CatBrain {
         const rest = !this._walking && !acting;
         const sit = rest && this._tired > 0 || rest && this._still > (this._mood === 'text' ? SIT_AFTER / 2 : SIT_AFTER) && !this._shakeOff || this._sit > 0.5 && rest;
         const nap = sit && this._still > NAP_AFTER && !this._held;
+        const loaf = this._nap > 0 || sit && this._sit === 1 && this._still > LOAF_AFTER && !this._groom && !this._held;
+        this._loaf = toward(this._loaf, loaf ? 1 : 0, dt * (loaf ? 1.6 : 6));
         this._sit = toward(this._sit, sit || this._nap > 0.3 ? 1 : 0, dt * (sit ? 2.4 : 6.5));
         const before = this._nap;
         if (!nap || this._sit === 1)
@@ -759,6 +787,7 @@ export class CatBrain {
             run: this._run,
             sit: this._sit,
             nap: this._nap,
+            loaf: this._loaf,
             swat: this._nap < 0.4 ? this._swat || this._readyPaw : 0,
             swatSide: this._swatSide,
             roll: this._roll,

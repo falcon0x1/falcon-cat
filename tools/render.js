@@ -12,7 +12,7 @@ const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const {COATS, coatById} = await import(uri(`${here}/../falcon-cat@local/coats.js`));
 GLib.mkdir_with_parents(out, 0o755);
 
-const REST = {yaw: 0.35, t: 0.6, stride: 0, moving: 0, run: 0, sit: 0, nap: 0, swat: 0, swatSide: 1, roll: 0,
+const REST = {yaw: 0.35, t: 0.6, stride: 0, moving: 0, run: 0, sit: 0, loaf: 0, nap: 0, swat: 0, swatSide: 1, roll: 0,
     stretch: 0, reach: 0, sneak: 0, prance: 0, weary: 0, trot: 0, bound: 0, wild: 0, skid: 0, both: 0, miss: 0, jump: 0, angry: 0, tilt: 0, hop: 0, crouch: 0, groom: 0, happy: 0, dizzy: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0};
 const P = o => ({...REST, ...o});
 const seq = (n, f) => Array.from({length: n}, (_, i) => f(i / n, i));
@@ -80,6 +80,13 @@ sheet('8-ring-eyes', [
     COATS.map(({id}) => rc({yaw: 1.1, sit: 1}, id)),
     [c({yaw: 1.9, sit: 1}), c({yaw: .35, moving: 1, stride: .3}), c({yaw: .5, moving: 1, run: 1, stride: .6}), c({yaw: 1.1, sit: 1, mouth: 1}), c({yaw: 1.1, happy: 1, sit: 1}), c({yaw: .7, sit: 1, nap: 1, blink: 1}), c({yaw: -1.2}), c({yaw: 1, both: 1, swat: .4, angry: 1})].map(x => ({...x, coat: coatById('shadow')})),
 ], 200, 1.1, [L]);
+const shadow = coatById('shadow'), sh = o => c(o, shadow), turn = o => seq(8, a => sh({yaw: a * T + .35, ...o}));
+sheet('9-shadow', [
+    [sh({yaw: 2.2, sit: 1}), sh({yaw: .35, moving: 1, stride: .3}), sh({yaw: 2.6, nap: 1, sit: 1, loaf: 1, blink: 1}), sh({yaw: 2.5, stretch: .45}), sh({yaw: 2.4, sit: 1, loaf: 1}), sh({yaw: 2.3, sit: 1, swat: .2, tail: 1}), sh({yaw: 2.3, sit: 1, swat: .4}), sh({yaw: .6, sit: 1, loaf: 1})],
+    turn({sit: 1}), turn({moving: 1, stride: .3}), turn({sit: 1, loaf: 1}), turn({sit: 1, loaf: 1, nap: 1, blink: 1}), seq(8, a => sh({yaw: .35, moving: 1, run: 1, stride: a})),
+    [sh({yaw: 1.1, sit: 1, groom: .3}), sh({yaw: 1.1, sit: 1, groom: .65}), sh({yaw: 1.1, happy: 1}), sh({yaw: 1.2, roll: .5, dizzy: 1}), sh({yaw: .6, crouch: 1}), sh({yaw: .6, both: 1, swat: .4, angry: 1}), sh({yaw: 1.1, sit: 1, jump: .4}), sh({yaw: .4, hop: .5, moving: 1, run: 1})],
+    COATS.map(k => c({yaw: 1, sit: 1, loaf: 1}, k)),
+], 200, 1.1, [L]);
 // Real size: 80 px tall cat, on the backgrounds a desktop really has.
 const small = k => [c({yaw: 0}, k), c({yaw: .8, moving: 1, stride: .2}, k), c({yaw: 1.6, moving: 1, stride: .6}, k), c({yaw: 3.0, moving: 1, run: 1, stride: .5}, k), c({yaw: -1.6}, k), c({yaw: .9, sit: 1}, k), c({yaw: .9, sit: 1, nap: 1, blink: 1}, k), c({yaw: .5, swat: .4}, k)];
 sheet('4-real-size', [small(midnight), small(midnight), small(midnight), small(coatById('marmalade')), small(coatById('snow'))], 130, .8, [W, D, B, W, W]);
@@ -92,6 +99,7 @@ const strips = {
     sit: seq(40, a => P({sit: a})), nap: seq(40, a => P({sit: 1, nap: a, blink: a})),
     swat: seq(40, a => P({swat: a})), roll: seq(80, a => P({roll: a})), stretch: seq(60, a => P({stretch: a})),
     moving: seq(30, a => P({stride: .3, moving: a})), run: seq(30, a => P({stride: .3, moving: 1, run: a})),
+    loaf: seq(40, a => P({yaw: 2.4, sit: 1, loaf: a})), doze: seq(60, a => P({yaw: 2.4, sit: 1, loaf: 1, nap: a})), loaf_turn: seq(80, a => P({yaw: a * T, sit: 1, loaf: 1})),
     hop: seq(40, a => P({hop: a, moving: 1, run: 1, stride: .3})), crouch: seq(40, a => P({crouch: a})),
     groom: seq(120, a => P({yaw: 1.1, sit: 1, groom: a, t: a * 2.8})), happy: seq(40, a => P({yaw: 1.1, happy: a})), dizzy: seq(40, a => P({yaw: .9, roll: .5, dizzy: a})),
     slam: seq(60, a => P({both: 1, swat: a})), jump: seq(40, a => P({jump: a})), angry: seq(40, a => P({yaw: 1.1, angry: a})),
@@ -99,26 +107,29 @@ const strips = {
     bound: seq(48, a => P({moving: 1, run: 1, stride: a, bound: 1})), wild: seq(48, a => P({moving: 1, run: 1, stride: a, wild: 1})),
     skid: seq(40, a => P({moving: 1, run: 1, stride: .3, skid: a})),
     headYaw: seq(40, a => P({headYaw: a * 2 - 1})), time: seq(60, a => P({t: a * 4})),
-    extremes: [0, .8, 1.6, 2.4, 3.1, -2.3, -1.6, -.8].flatMap(yaw => [P({yaw, moving: 1, run: 1, stride: .1, tail: 1}), P({yaw, moving: 1, run: 1, stride: .6, tail: -1}), P({yaw, roll: .35}), P({yaw, roll: .6}), P({yaw, stretch: .5}), P({yaw, hop: .5}), P({yaw, jump: .5}), P({yaw, skid: .4}), P({yaw, moving: 1, run: 1, bound: 1, stride: .1}), P({yaw, moving: 1, run: 1, bound: 1, wild: 1, stride: .6}), P({yaw, moving: 1, prance: 1, stride: .2}), P({yaw, both: 1, swat: .2}), P({yaw, both: 1, swat: .4}), P({yaw, sit: 1, jump: .5}), P({yaw, crouch: 1, t: .1}), P({yaw, happy: 1, t: .2}), P({yaw, sit: 1, groom: .75}), P({yaw, swat: .2}), P({yaw, sit: 1, headPitch: -1, ears: 1})]),
+    extremes: [0, .8, 1.6, 2.4, 3.1, -2.3, -1.6, -.8].flatMap(yaw => [P({yaw, moving: 1, run: 1, stride: .1, tail: 1}), P({yaw, moving: 1, run: 1, stride: .6, tail: -1}), P({yaw, roll: .35}), P({yaw, roll: .6}), P({yaw, stretch: .5}), P({yaw, hop: .5}), P({yaw, jump: .5}), P({yaw, skid: .4}), P({yaw, moving: 1, run: 1, bound: 1, stride: .1}), P({yaw, moving: 1, run: 1, bound: 1, wild: 1, stride: .6}), P({yaw, moving: 1, prance: 1, stride: .2}), P({yaw, both: 1, swat: .2}), P({yaw, both: 1, swat: .4}), P({yaw, sit: 1, jump: .5}), P({yaw, crouch: 1, t: .1}), P({yaw, happy: 1, t: .2}), P({yaw, sit: 1, groom: .75}), P({yaw, swat: .2}), P({yaw, sit: 1, headPitch: -1, ears: 1}), P({yaw, sit: 1, loaf: 1, headPitch: 1}), P({yaw, sit: 1, tail: 1}), P({yaw, sit: 1, tail: -1})]),
 };
+// The sleek build goes through all of it as well.
+for (const [name, poses] of Object.entries(strips))
+    strips[`shadow_${name}`] = poses;
 const meta = {margin: M, cw, ch, extent: EXTENT, strips: {}};
 for (const [name, poses] of Object.entries(strips)) {
     const cols = 20, rows = Math.ceil(poses.length / cols);
     const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cw, rows * ch), cr = new Cairo.Context(s);
-    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawCat(cr, p, midnight); cr.restore(); });
+    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawCat(cr, p, name.startsWith('shadow_') ? shadow : midnight); cr.restore(); });
     cr.$dispose(); s.flush(); s.writeToPNG(`${out}/strip-${name}.png`);
-    meta.strips[name] = {n: poses.length, cols, wraps: ['yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid'].includes(name)};
+    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid'].includes(name.replace('shadow_', ''))};
 }
 
 // Timing at the real pixel size: 100 px tall cat at 1.25 scale.
 const px = 1.25, s = new Cairo.ImageSurface(Cairo.Format.ARGB32, 260, 260), times = [];
-const mix = [midnight, coatById('marmalade'), coatById('calico')];
+const mix = [midnight, coatById('marmalade'), coatById('calico'), coatById('shadow')];
 for (let i = 0; i < 900; i++) {
     const cr = new Cairo.Context(s);
     const t0 = GLib.get_monotonic_time();
     cr.save(); cr.setOperator(Cairo.Operator.CLEAR); cr.paint(); cr.restore();
     cr.translate(130, 190); cr.scale(px, px);
-    drawCat(cr, P({yaw: i * .05, moving: 1, stride: (i * .03) % 1, t: i / 60}), mix[i % 3]);
+    drawCat(cr, P({yaw: i * .05, moving: 1, stride: (i * .03) % 1, t: i / 60}), mix[i % 4]);
     cr.$dispose(); s.flush();
     if (i >= 100) times.push((GLib.get_monotonic_time() - t0) / 1000);
 }

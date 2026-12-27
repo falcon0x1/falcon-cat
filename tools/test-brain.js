@@ -8,7 +8,7 @@ const ok = (cond, what) => { print(`${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!co
 let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
-const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
+const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], loaf: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
     reach: [0, 1], sneak: [0, 1], prance: [0, 1], weary: [0, 1], trot: [0, 1], bound: [0, 1], wild: [0, 1], skid: [0, 1], both: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
@@ -51,7 +51,7 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
   for (let i = 0; i < 200; i++) { c.run(1 / 60, () => [800 - i * 2, 500]); if (i > 60) worst = Math.min(worst, gap(c)); }
   ok(worst > .3, `gets out of the way when the dot moves slowly through it (closest ${worst.toFixed(2)})`); }
 { const c = make(); c.run(.8); ok(c.b.pose.sit === 0, 'still standing after 0.8 s'); c.run(1.4); ok(c.b.pose.sit === 1, 'sits after about 2 s');
-  ok(c.b.fps === 30, 'idles at 30 fps'); c.run(9.5); ok(c.b.pose.nap === 1 && c.b.pose.blink === 1, 'asleep after about 11 s'); ok(c.sounds.join() === 'purr', 'purrs once'); ok(c.b.fps === 15, 'sleeps at 15 fps');
+  ok(c.b.fps === 30, 'idles at 30 fps'); c.run(9.3); ok(c.b.pose.loaf === 1 && c.b.pose.nap === 0, 'tucks its paws in first'); c.run(4.2); ok(c.b.pose.nap === 1 && c.b.pose.blink === 1, 'asleep after about 15 s'); ok(c.sounds.join() === 'purr', 'purrs once'); ok(c.b.fps === 15, 'sleeps at 15 fps');
   ok(!c.b.dormant, 'not dormant yet'); c.run(46); ok(c.b.dormant && c.b.fps === 0, 'dormant after a long sleep'); ok(c.b.snoring === 1, 'Zs showing');
   c.run(.5, t => [800 + t * 20, 500]); ok(c.b.pose.nap === 0 && c.b.pose.stretch > 0 && c.sounds.at(-1) === 'chirp', 'wakes with a stretch on a small nudge');
   c.run(3); ok(c.b.pose.stretch === 0 && !c.b.dormant, 'finishes the stretch'); }
@@ -69,7 +69,7 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
   c.run(2.5); ok(c.b.pose.happy === 0 && c.b.pose.sit === 1, '  until they stop'); }
 { const c = make(); c.run(.5); let crouch = 0, swat = 0; c.run(4, t => { crouch = Math.max(crouch, c.b.pose.crouch); swat = Math.max(swat, c.b.pose.swat); return [800 + 6 * Math.sin(t * 9), 500]; }); ok(crouch === 1 && swat > .4, 'stalks and swats at a dot that keeps twitching'); }
 { const c = make(); c.run(.5); let hop = 0, dust = 0; c.run(1.5, t => { hop = Math.max(hop, c.b.pose.hop); dust = Math.max(dust, c.b.dust); return [Math.min(2200, 800 + t * 4000), 500]; }); ok(hop > .8 && dust > .8, 'ends a gallop with a leap and a puff of dust'); }
-{ const c = make(); let groom = 0, yawn = 0; for (let i = 0; i < 560; i++) { c.run(1 / 60); groom = Math.max(groom, c.b.pose.groom); if (c.b.pose.nap === 0) yawn = Math.max(yawn, c.b.pose.mouth); } ok(groom > .95 && yawn > .9, 'washes, then yawns before the nap'); }
+{ const c = make(); let groom = 0, yawn = 0; for (let i = 0; i < 800; i++) { c.run(1 / 60); groom = Math.max(groom, c.b.pose.groom); if (c.b.pose.nap === 0) yawn = Math.max(yawn, c.b.pose.mouth); } ok(groom > .95 && yawn > .9, 'washes, then yawns before the nap'); }
 { const c = make(); c.run(.5); let burst = 0; for (let i = 0; i < 3; i++) { c.b.press(); c.b.release(); c.run(.2, () => { burst = Math.max(burst, c.b.burst); }); } ok(burst > 0, 'a landed swat bursts');
   c.run(.5); ok(Math.abs(c.b.pose.swat - .2) < .01, 'after quick clicks a paw stays up, ready'); c.run(1.5); ok(c.b.pose.swat === 0, '  but not for ever'); }
 { const c = make(); c.run(.5); c.b.setMood('resize'); c.run(.1); ok(c.b.pose.stretch === 0, 'does not react to an edge it only crosses'); c.run(.8); ok(Math.abs(c.b.pose.stretch - .48) < .001 && c.b.pose.sit === 0, 'stretches towards a window edge');
@@ -79,6 +79,10 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
 { const c = make(); c.run(.5); c.b.setMood('text'); c.run(3, t => [800 + 5 * Math.sin(t * 9), 500]); ok(c.b.pose.crouch === 0, 'does not stalk while you work on text'); c.run(1.2); ok(c.b.pose.sit === 1, '  but sits down soon'); }
 { const c = make(); c.run(.5); c.b.setMood('busy'); c.run(.6); let turned = 0, last = c.b.pose.yaw; c.run(3, () => { const y = c.b.pose.yaw; turned += Math.atan2(Math.sin(y - last), Math.cos(y - last)); last = y; }); ok(turned > 12, `chases its tail while things load (${turned.toFixed(1)} rad)`);
   c.run(6); ok(c.b.pose.sit === 1, '  then sits and waits'); }
+{ let played = 0, pats = 0, burst = 0; for (let i = 0; i < 20; i++) { const c = make(); let n = 0, last = 0, washed = 0; c.run(10, () => { const s = c.b.pose.swat; if (s && !last) n++; last = s; burst = Math.max(burst, c.b.burst); washed = Math.max(washed, c.b.pose.groom); }); if (n) { played++; pats = Math.max(pats, n); } if (washed < .9) ok(false, 'washes after playing too'); } ok(played > 5 && played < 19 && pats === 3 && !burst, `pats a resting dot now and then (${played} of 20 rests, up to ${pats} pats)`); }
+{ let tried = 0; for (let i = 0; i < 60; i++) { const c = make(); let n = 0; while (!c.b.pose.swat && n++ < 400) c.run(1 / 60); if (!c.b.pose.swat) continue; tried++; c.run((i % 20) / 60); c.b.press(); c.run(.5); if (c.b.pose.swat !== .4) ok(false, `a click during a pat is lost (${i % 20} frames in)`); } ok(tried > 20, `clicks during a pat still count (${tried} tried)`); }
+{ const c = make(); c.b.setMood('text'); let swat = 0; for (let i = 0; i < 8; i++) { c.run(6, () => { swat = Math.max(swat, c.b.pose.swat); }); c.run(.3, t => [800 + 400 * t, 500]); } ok(!swat, '  but not while you write'); }
+{ const c = make(); c.run(11); c.run(.5, t => [800 + 900 * t, 500]); ok(c.b.pose.loaf === 0, 'gets up from a loaf at once'); }
 const clicks = (c, n, gap, each = () => {}) => { for (let i = 0; i < n; i++) { c.b.press(); c.run(.05, () => { each(); }); c.b.release(); c.run(gap - .05, () => { each(); }); } };
 { const c = make(); c.run(.5); let both = 0, word = ''; const see = () => { both = Math.max(both, c.b.pose.both); if (c.b.word.age) word = c.b.word.text; }; clicks(c, 2, .18, see); c.run(.6, () => { see(); }); ok(both === 1 && /!$/.test(word), `a double click is a slam (${word})`); c.run(1.5); ok(!c.b.pose.swat && !c.b.word.age, '  and it is over soon'); }
 { const c = make(); c.run(.5); let hits = 0, last = 0; clicks(c, 16, .13, () => { if (c.b.burst && c.b.burst < last || c.b.burst && !last) hits++; last = c.b.burst; }); ok(c.b.pose.angry === 1 && hits > 5, `clicking like mad: a frenzy (${hits} hits)`); c.run(1.2); ok(c.b.tired > .5 && c.b.pose.sit === 1, '  then it is out of breath'); c.run(3); ok(c.b.tired === 0 && c.b.pose.angry === 0, '  and recovers'); }
