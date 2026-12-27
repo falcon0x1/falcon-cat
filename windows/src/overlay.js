@@ -39,7 +39,7 @@ export class Overlay {
 
     configure(settings) {
         this._settings = settings;
-        this._coat = dress(settings.coat, settings.eyes);
+        this._coat = dress(settings.coat, settings.eyes, settings.outline);
         this._brain.setFunny(settings.funny);
         this._brain.setSize(settings.size);
         this._resize();

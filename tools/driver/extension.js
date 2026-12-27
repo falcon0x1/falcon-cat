@@ -248,6 +248,10 @@ export default class Driver extends Extension {
             ok(overlay()._coat.eyes === 'bright', '  and back');
             settings.set_string('coat', 'shadow');
             ok(overlay()._coat.eyes === 'rings' && cat._coatMenu.label.text === 'Coat: Shadow', 'the shadow brings its own ring eyes');
+            ok(!overlay()._coat.edge && cat._outlineMenu.label.text === 'Outline: Match the cat', '  and has no outline');
+            settings.set_string('outline', 'on');
+            ok(overlay()._coat.edge && cat._outlineMenu.label.text === 'Outline: On', '  unless you want one');
+            settings.set_string('outline', 'match');
             await move(420, 330, 300);
             await sleep(1500);
             await shot('h-shadow');

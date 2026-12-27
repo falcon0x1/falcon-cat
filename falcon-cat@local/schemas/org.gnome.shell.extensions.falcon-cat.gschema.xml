@@ -13,6 +13,10 @@
       <default>'match'</default>
       <summary>What its eyes look like: an id from coats.js</summary>
     </key>
+    <key name="outline" type="s">
+      <default>'match'</default>
+      <summary>Whether there is an edge round the cat: an id from coats.js</summary>
+    </key>
     <key name="dot" type="s">
       <default>'match'</default>
       <summary>Colour of the dot: an id from dot.js</summary>

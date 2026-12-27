@@ -10,7 +10,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
-import {COATS, EYES, coatById, eyesById} from './coats.js';
+import {COATS, EYES, OUTLINES, coatById, eyesById, outlineById} from './coats.js';
 import {DOTS, dotById, dotStyle} from './dot.js';
 import {Overlay} from './overlay.js';
 import {POINTERS, pointerById} from './pointers.js';
@@ -33,6 +33,10 @@ export default class FalconCatExtension extends Extension {
             'changed::eyes', () => {
                 this._overlay?.setEyes(this._settings.get_string('eyes'));
                 this._syncEyesMenu();
+            },
+            'changed::outline', () => {
+                this._overlay?.setOutline(this._settings.get_string('outline'));
+                this._syncOutlineMenu();
             },
             'changed::dot', () => {
                 this._overlay?.setDot(this._settings.get_string('dot'));
@@ -73,7 +77,8 @@ export default class FalconCatExtension extends Extension {
         this._overlay = null;
         this._indicator.destroy();
         this._indicator = null;
-        this._coatMenu = this._coatItems = this._eyesMenu = this._eyesItems = this._dotMenu = this._dotItems = null;
+        this._coatMenu = this._coatItems = this._eyesMenu = this._eyesItems = null;
+        this._outlineMenu = this._outlineItems = this._dotMenu = this._dotItems = null;
         this._pointerMenu = this._pointerItems = null;
         this._settings = null;
     }
@@ -84,6 +89,7 @@ export default class FalconCatExtension extends Extension {
             this._overlay = new Overlay({
                 coat: this._settings.get_string('coat'),
                 eyes: this._settings.get_string('eyes'),
+                outline: this._settings.get_string('outline'),
                 dot: this._settings.get_string('dot'),
                 pointer: this._settings.get_string('pointer'),
                 funny: this._settings.get_boolean('funny-clicks'),
@@ -146,6 +152,17 @@ export default class FalconCatExtension extends Extension {
         }
         menu.addMenuItem(this._eyesMenu);
         this._syncEyesMenu();
+
+        this._outlineMenu = new PopupMenu.PopupSubMenuMenuItem('', false);
+        this._outlineItems = new Map();
+        for (const {id, name} of OUTLINES) {
+            const item = new PopupMenu.PopupMenuItem(name);
+            item.connect('activate', () => this._settings.set_string('outline', id));
+            this._outlineItems.set(id, item);
+            this._outlineMenu.menu.addMenuItem(item);
+        }
+        menu.addMenuItem(this._outlineMenu);
+        this._syncOutlineMenu();
         menu.addMenuItem(this._sizeItem());
 
         this._dotMenu = new PopupMenu.PopupSubMenuMenuItem('', false);
@@ -220,6 +237,13 @@ export default class FalconCatExtension extends Extension {
         this._eyesMenu.label.text = `Eyes: ${name}`;
         for (const [eyesId, item] of this._eyesItems)
             item.setOrnament(eyesId === id ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+    }
+
+    _syncOutlineMenu() {
+        const {id, name} = outlineById(this._settings.get_string('outline'));
+        this._outlineMenu.label.text = `Outline: ${name}`;
+        for (const [outlineId, item] of this._outlineItems)
+            item.setOrnament(outlineId === id ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
     }
 
     _syncCoatMenu() {

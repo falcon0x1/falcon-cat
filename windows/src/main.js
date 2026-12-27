@@ -1,5 +1,5 @@
 // Falcon Cat for Windows: settings, tray menu and sounds.
-import {COATS, EYES} from './cat/coats.js';
+import {COATS, EYES, OUTLINES} from './cat/coats.js';
 import {DOTS} from './cat/dot.js';
 import {POINTERS} from './cat/pointers.js';
 import {Overlay} from './overlay.js';
@@ -8,7 +8,7 @@ const {core: {invoke}, event: {listen}, menu: {Menu}, tray: {TrayIcon}} = window
 
 const SIZES = [['Tiny', 48], ['Small', 64], ['Normal', 84], ['Big', 110], ['Huge', 150], ['Giant', 200]];
 const DEFAULTS = {
-    paused: false, coat: 'midnight', eyes: 'match', dot: 'match', pointer: 'paws', size: 84,
+    paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
     funny: true, keepPointer: false, sounds: false,
 };
 
@@ -74,6 +74,7 @@ async function showMenu() {
             line,
             choice('Coat', 'coat', named(COATS)),
             choice('Eyes', 'eyes', named(EYES)),
+            choice('Outline', 'outline', named(OUTLINES)),
             choice('Size', 'size', SIZES),
             choice('Dot', 'dot', named(DOTS)),
             choice('Resize, link and text', 'pointer', named(POINTERS)),

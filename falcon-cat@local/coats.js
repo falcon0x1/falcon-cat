@@ -11,6 +11,7 @@ const coat = (id, name, pattern, c) => Object.freeze({
     eye: hex(c.eye),         // iris
     nose: hex(c.nose),       // nose, inner ear, tongue
     outline: hex(c.outline), // sticker edge around the whole silhouette
+    edge: c.edge ?? true,    // whether that edge is drawn unless you choose otherwise
     build: c.build ?? 'plush', // proportions: plush | sleek
     plain: !!c.plain,        // a silhouette: no nose, resting mouth or inner ears
     eyes: c.eyes ?? 'bright', // the eyes it has unless you choose others
@@ -18,7 +19,7 @@ const coat = (id, name, pattern, c) => Object.freeze({
 
 export const COATS = Object.freeze([
     coat('midnight', 'Midnight', 'solid', {base: '17161c', mark: '2b2933', belly: '2b2933', line: '4a4756', eye: 'f4b63f', nose: '6d5560', outline: 'fbfaf5'}),
-    coat('shadow', 'Shadow', 'solid', {base: '050505', mark: '050505', belly: '050505', line: '47474a', eye: 'e9b43a', nose: '5a4550', outline: 'f8f8f4', build: 'sleek', plain: true, eyes: 'rings'}),
+    coat('shadow', 'Shadow', 'solid', {base: '050505', mark: '050505', belly: '050505', line: '47474a', eye: 'e9b43a', nose: '5a4550', outline: 'f8f8f4', edge: false, build: 'sleek', plain: true, eyes: 'rings'}),
     coat('marmalade', 'Marmalade', 'tabby', {base: 'e8944a', mark: 'c26a27', belly: 'fbe6cb', line: 'a4541b', eye: '4d8f5b', nose: 'd9706a', outline: 'fffaf2'}),
     coat('tuxedo', 'Tuxedo', 'tuxedo', {base: '1d1c22', mark: '2f2d37', belly: 'f6f3ec', line: '504d5c', eye: '9ccf5a', nose: 'dd8f92', outline: 'fbfaf5'}),
     coat('ash', 'Ash', 'tabby', {base: '8b919c', mark: '5f6572', belly: 'dfe2e6', line: '4c515d', eye: 'e7c24a', nose: 'c98a8c', outline: 'fbfbfa'}),
@@ -35,13 +36,29 @@ export const EYES = [
     {id: 'rings', name: 'Rings'},
 ];
 
-/** @returns {object} the coat with that id, wearing the chosen eyes */
-export function dress(coatId, eyesId) {
-    const own = coatById(coatId), {id} = eyesById(eyesId);
-    return id === 'match' ? own : {...own, eyes: id};
+// The sticker edge around the whole cat.
+export const OUTLINES = [
+    {id: 'match', name: 'Match the cat'},
+    {id: 'on', name: 'On'},
+    {id: 'off', name: 'Off'},
+];
+
+/** @returns {object} the coat with that id, wearing the chosen eyes and outline */
+export function dress(coatId, eyesId, outlineId) {
+    const own = coatById(coatId), {id: eyes} = eyesById(eyesId), {id: outline} = outlineById(outlineId);
+    return {
+        ...own,
+        eyes: eyes === 'match' ? own.eyes : eyes,
+        edge: outline === 'match' ? own.edge : outline === 'on',
+    };
 }
 
 /** @returns {{id: string, name: string}} the eyes with that id, or the first ones */
 export function eyesById(id) {
     return EYES.find(eyes => eyes.id === id) ?? EYES[0];
+}
+
+/** @returns {{id: string, name: string}} the outline with that id, or the first one */
+export function outlineById(id) {
+    return OUTLINES.find(outline => outline.id === id) ?? OUTLINES[0];
 }

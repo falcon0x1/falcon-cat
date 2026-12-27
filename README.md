@@ -59,6 +59,8 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
 - **Coat** and **Size**: eight cats, 48 to 200 pixels tall. Shadow is plain black, slim and
   tall-eared.
 - **Eyes**: bright ones with a sparkle, or thin rings. They match the cat unless you pick one.
+- **Outline**: the light edge round the cat, which keeps it visible on dark windows. Every cat has it
+  except Shadow, unless you switch it on or off.
 - **Dot**: the colour of the dot. It matches the cat unless you pick black, white, gold or a red,
   green or blue laser.
 - **Resize, link and text**: what the pointer turns into there. Paws, a tail, the dot with small

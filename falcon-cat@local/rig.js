@@ -521,13 +521,15 @@ export function drawCat(cr_, pose, coat) {
     }
 
     // sticker edge: every part inflated. Same opaque colour, so separate fills merge, and cost half of one big union
-    tube(TP, TR, EDGE); fill(outline);
-    for (const L of legs) { L.path(EDGE); fill(outline); }
-    tube(BP, BR, EDGE); fill(outline);
     const neck = B.neck && [at(BP, nb - 1), lerpN(BP[nb], H, .35), H];
-    if (neck) { tube(neck, B.neck, EDGE); fill(outline); }
-    headPath(EDGE); fill(outline);
-    for (const e of ears) { wrapPoints(e.P, EDGE); fill(outline); }
+    if (coat.edge) {
+        tube(TP, TR, EDGE); fill(outline);
+        for (const L of legs) { L.path(EDGE); fill(outline); }
+        tube(BP, BR, EDGE); fill(outline);
+        if (neck) { tube(neck, B.neck, EDGE); fill(outline); }
+        headPath(EDGE); fill(outline);
+        for (const e of ears) { wrapPoints(e.P, EDGE); fill(outline); }
+    }
 
     const tailC = pattern === 'siamese' ? mark : pattern === 'calico' ? belly : base;
     // A plain cat is one black shape: no contours, only the few soft lines drawn at the end.

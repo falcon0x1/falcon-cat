@@ -4,7 +4,7 @@ ES module for GJS. No imports except `cairo` if needed (`import Cairo from 'cair
 Pure and stateless: the same arguments always paint the same pixels (no Math.random, no module state that changes output).
 
     export const EXTENT = {left, right, up, down};      // positive cat units from the origin that bound everything drawn, any pose
-    export function drawCat(cr, pose, coat)             // coat: see coats.js; coat.eyes is 'bright' or 'rings', coat.build 'plush' or 'sleek' (own proportions, camera and poses),
+    export function drawCat(cr, pose, coat)             // coat: see coats.js; coat.eyes is 'bright' or 'rings', coat.edge draws the sticker edge, coat.build 'plush' or 'sleek' (own proportions, camera and poses),
                                                         // coat.plain: one flat shape, no contours but a few soft lines
 
 ## Space

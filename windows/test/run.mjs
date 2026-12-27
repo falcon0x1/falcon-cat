@@ -157,6 +157,20 @@ await pick('Shadow');
 await sleep(400);
 await shot('5-shadow');
 ok((await page.evaluate(() => window.fake.item('Shadow').checked)), 'the menu switches the coat');
+// How many bright pixels: the outline is the only thing about Shadow that has them.
+const bright = () => page.evaluate(() => {
+    const c = document.getElementById('cat'), {data} = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4)
+        n += data[i + 3] > 200 && data[i] > 200 && data[i + 2] > 200;
+    return n;
+});
+const outline = which => page.evaluate(i => window.fake.menu.items.find(m => m.text?.startsWith('Outline')).items[i].action(), which);
+ok(await bright() < 5, `  Shadow has no outline (${await bright()} bright pixels)`);
+await outline(1);
+await sleep(300);
+ok(await bright() > 300, `  unless you want one (${await bright()})`);
+await outline(0);
 await pick('Giant');
 await sleep(300);
 ok((await cat()).css > 400, '  and the size');
