@@ -36,7 +36,7 @@ const READY_CLICKS = 3, READY_WINDOW = 1.2, READY_TIME = 0.9, READY_POSE = 0.2;
 const DOUBLE_CLICK = 0.4, SLAM_TIME = 0.5;
 const FRENZY_CLICKS = 5, FRENZY_LINGER = 0.45, FRENZY_SWAT_TIME = 0.19, TIRED_AFTER = 1.2, TIRED_TIME = 2.4;
 const PIN_AFTER = 0.7, JUMP_TIME = 0.55, PUZZLED_TIME = 1.2, GRUMPY_TIME = 1.4;
-const WORD_TIME = 0.9, WOBBLE_TIME = 0.7;
+const WORD_TIME = 0.9, WOBBLE_TIME = 0.7, NUDGE_TIME = 0.5;
 const SLAM_WORDS = ['BONK!', 'POW!', 'BAP!', 'GOTCHA!'], MISS_EVERY = [5, 9], FRIGHT_EVERY = 3;
 
 // Ways of going. It picks one when it sets off after a rest, and for each run.
@@ -126,7 +126,7 @@ export class CatBrain {
         this._sinceWoken = this._sincePetted = Infinity;
         this._sneak = this._prance = this._weary = this._trot = this._bound = this._wild = this._skid = 0;
         this._skidNext = false;
-        this._loaf = this._pats = this._patWait = 0;
+        this._loaf = this._pats = this._patWait = this._nudge = 0;
         this._patting = false;
         this._slamNext = false;
         this._slamming = this._missing = this._pinned = false;
@@ -565,6 +565,7 @@ export class CatBrain {
             if (before <= SWAT_HIT && this._swat > SWAT_HIT && !this._walking && !this._silly && (this._clicks.length || this._patting)) {
                 if (this._patting) {
                     this._wobble = 0.3; // only a nudge
+                    this._nudge = 0.001;
                 } else if (this._missing) {
                     this._puzzled = PUZZLED_TIME;
                     this._say('?');
@@ -640,6 +641,7 @@ export class CatBrain {
     _joke(dt, advance) {
         this._word.age = advance(this._word.age, WORD_TIME);
         this._wobble = advance(this._wobble, WOBBLE_TIME);
+        this._nudge = advance(this._nudge, NUDGE_TIME);
         const jumping = this._jump;
         this._jump = this._silly ? 0 : advance(this._jump, JUMP_TIME);
         if (jumping && !this._jump && !this._silly)
@@ -845,6 +847,11 @@ export class CatBrain {
     get squash() {
         const w = this._wobble;
         return (w ? 0.42 * (1 - w) ** 2 * Math.cos(w * 21) : 0) + 0.3 * (this._pinned ? 1 : 0);
+    }
+
+    /** 0..1 progress of the little lines round a dot it has patted, 0 = none. */
+    get nudge() {
+        return this._nudge;
     }
 
     /** 0..1 progress of the dust from landing a leap; 0 = none. */

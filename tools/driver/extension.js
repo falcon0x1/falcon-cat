@@ -251,6 +251,20 @@ export default class Driver extends Extension {
             await move(420, 330, 300);
             await sleep(1500);
             await shot('h-shadow');
+            const brain = overlay()._brain;
+            brain._groom = 0;
+            brain._still = 3;
+            brain._nextGroom = 0;
+            brain._toy = true;
+            await sleep(330);
+            ok(brain.nudge > 0 && !brain.burst, '  pats the dot');
+            await shot('h-play');
+            await sleep(2600);
+            settings.set_int('size', 84);
+            brain._stretch = 0.001;
+            await sleep(650);
+            await shot('h-stretch');
+            await sleep(1500);
             overlay()._brain._still = 9; // too late to play or wash
             await sleep(1200);
             ok(pose().loaf === 1, '  and lies down like a loaf');

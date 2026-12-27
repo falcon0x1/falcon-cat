@@ -42,6 +42,25 @@ export const isArrow = (hotX, hotY, width, height) => hotX < 0.24 * width && hot
  * @param {number} burst - 0..1, progress of the lines that fly off when the paw lands; 0 = none
  * @param {number} squash - how flat it is; it stays centred on the hotspot
  */
+/** The little lines either side of a dot that has just been patted. `age` runs 0..1. */
+export function drawNudge(cr, {fill, edge}, age) {
+    const r = 11 + 3 * age, alpha = Math.min(1, (1 - age) * 2.5), shake = 0.25 * Math.sin(age * 18);
+    cr.save();
+    cr.setLineCap(Cairo.LineCap.ROUND);
+    for (const [colour, width] of [[edge, 3.4], [fill, 1.5]]) {
+        for (const side of [Math.PI * 1.15, Math.PI * 0.15]) {
+            for (const [out, half] of [[0, 0.32], [4.5, 0.26]]) {
+                cr.newSubPath();
+                cr.arc(0, 0, r + out, side + shake - half, side + shake + half);
+            }
+        }
+        cr.setSourceRGBA(...colour, alpha);
+        cr.setLineWidth(width);
+        cr.stroke();
+    }
+    cr.restore();
+}
+
 export function drawDot(cr, {fill, edge, laser}, press, burst, squash = 0) {
     if (laser) {
         const glow = new Cairo.RadialGradient(0, 0, 2, 0, 0, 15);

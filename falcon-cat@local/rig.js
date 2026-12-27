@@ -6,10 +6,11 @@
 // which is exact for circles, cones and ellipsoids, and several times cheaper than a wide stroke.
 import Cairo from 'cairo';
 
-export const EXTENT = {left: 104, right: 104, up: 146, down: 50};
+export const EXTENT = {left: 104, right: 104, up: 158, down: 50};
 
 const {PI, sin, cos, abs, min, max, sqrt, hypot, atan2, acos, floor} = Math;
-const TAU = PI * 2, HALF = PI / 2, CE = .829, SE = .559;           // camera elevation ~34 degrees
+const TAU = PI * 2, HALF = PI / 2;
+let CE = .829, SE = .559;                                          // camera elevation ~34 degrees; a build may have its own
 const EDGE = 5.2, LW = 1.5;                                        // sticker edge, contour line
 
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
@@ -32,9 +33,9 @@ function palette(coat) {
     const dark = lum(base) < .3, darkFace = lum(face) < .3, pied = pattern === 'calico';
     p = {
         dark, darkFace,
-        far: mix(base, line, dark ? .2 : .3),
+        far: coat.plain ? base : mix(base, line, dark ? .2 : .3),
         ring: darkFace ? mix(face, black, .6) : mix(line, black, .72),
-        lid: darkFace ? mix(line, white, .45) : mix(line, black, .6),
+        lid: coat.plain ? mix(line, white, .2) : darkFace ? mix(line, white, .45) : mix(line, black, .6),
         pupil: black, white,
         glow: mix(eye, white, .42),
         mouthIn: mix(nose, [.35, .05, .1], .72),
@@ -259,42 +260,54 @@ const PLUSH = {
     ear: {root: [15.5, 12.5, 14, 16], half: [12.5, 11.5, -7], tip: [23.5, 15.5, 37, 40], depth: 7, point: 2.6},   // pairs: from the front, from the side
     fore: [10, 8.4, 7.4], hind: [14, 10.8, 7.6], haunch: [16, 13], paw: [10, 8.8, 6.8],
     curl: 1,                                // sleeps curled up on its side
+    camera: [.829, .559], face: .7,
 };
-const slim = P => {
-    const o = {tail: P.tail.map(([f, s, u], i) => [f, s, u, 5.7 - .3 * i])};
+// Slim, long in the leg and seen from lower down; one black shape with a soft neck.
+const TAPER = [8, 5.6, 4.6, 4.3, 4];
+const slim = (P, rise = 0) => {
+    const o = {tail: P.tail.map(([f, s, u], i) => [f, s, u + rise, TAPER[i]])};
     if (P.body) {
-        o.body = P.body.map(([f, s, u, r], i) => [f, s, u, r * [.8, .78, .8, .74][i]]); o.head = P.head;
-        for (const n of ['fhip', 'hhip', 'fpaw', 'hpaw']) o[n] = [P[n][0], P[n][1] * .8, P[n][2]];
+        o.body = P.body.map(([f, s, u, r], i) => [f, s, u + rise, r * [.89, .92, .92, .84][i]]); o.head = [P.head[0], P.head[1], P.head[2] + rise * .5];
+        for (const n of ['fhip', 'hhip']) o[n] = [P[n][0], P[n][1] * .8, P[n][2] + rise];
+        for (const n of ['fpaw', 'hpaw']) o[n] = [P[n][0], P[n][1] * .75, P[n][2]];
     }
     return o;
 };
+const tail = (...T) => T.map((q, i) => [...q, TAPER[i]]);
 const SLEEK = {
     poses: {
-        ...Object.fromEntries(Object.entries(PLUSH.poses).map(([n, P]) => [n, slim(P)])),
-        STAND: {...slim(STAND), tail: [[-37, 0, 46, 5.7], [-49, 0, 53, 5.4], [-54, 1, 70, 5.1], [-54, 4, 84, 4.8], [-59, 7, 93, 4.5]]},
+        STAND: {...slim(STAND, 8), tail: tail([-37, 0, 57], [-50, 0, 62], [-55, 1, 77], [-54, 3, 92], [-61, 5, 102])},
+        RUN: slim(RUN, 7), CROUCH: slim(CROUCH, 1), LEAP: slim(LEAP, 5), SKID: slim(SKID, 4), FLAG: slim(FLAG, 0),
         SIT: {
-            body: [[-13, 0, 19, 20.5], [-8, 0, 32, 18.5], [-1, 0, 47, 14.5], [4, 0, 58, 11.5]], head: [8, 0, 76],
-            fhip: [6, 6.5, 40], hhip: [-9, 10, 17], fpaw: [13, 6, 0], hpaw: [7, 14, 0],
-            tail: [[-25, 3, 9, 5.7], [-35, 8, 5.5, 5.4], [-46, 14, 5, 5.1], [-57, 18, 5.5, 4.8], [-67, 20, 8, 4.5]],
+            body: [[-10, 0, 23, 24.5], [-6, 0, 33, 22], [-1, 0, 47, 17], [3, 0, 58, 13.5]], head: [7, 0, 79],
+            fhip: [6, 6, 38], hhip: [-7, 9, 17], fpaw: [12, 5.5, 0], hpaw: [5, 12.5, 0],
+            tail: tail([-24, 3, 10], [-36, 8, 6], [-48, 13, 5], [-60, 17, 5], [-71, 19, 7]),
         },
+        // how it holds its tail while it plays
+        PLAY: {tail: tail([-27, 3, 11], [-45, 7, 9], [-59, 10, 19], [-61, 12, 35], [-56, 13, 47])},
         LOAF: {
-            body: [[-25, 0, 19, 20], [-9, 0, 20, 20], [9, 0, 20, 17.5], [19, 0, 28, 13.5]], head: [24, 0, 48],
-            fhip: [16, 8, 10], hhip: [-19, 9, 14], fpaw: [25, 7, -1], hpaw: [-3, 14, 0],
-            tail: [[-38, 8, 10, 5.7], [-37, 17, 7, 5.4], [-22, 21, 5.5, 5.1], [-3, 22, 5, 4.8], [16, 19, 5, 4.5]],
+            body: [[-28, 0, 24, 24.5], [-10, 0, 24.5, 25], [8, 0, 23, 22], [19, 0, 31, 16]], head: [26, 0, 52],
+            fhip: [17, 7, 12], hhip: [-20, 9, 15], fpaw: [23, 6, 0], hpaw: [-6, 14, 0],
+            tail: tail([-46, 8, 11], [-44, 18, 7], [-28, 23, 5], [-9, 24, 4.5], [9, 22, 4.5]),
         },
         // on its belly, chin on its paws
         NAP: {
-            body: [[-28, 0, 19, 20], [-12, 0, 20, 20.5], [6, 0, 18, 17], [16, 0, 19, 13.5]], head: [30, 0, 22],
-            fhip: [15, 8, 10], hhip: [-22, 9, 14], fpaw: [42, 7, 0], hpaw: [-6, 14, 0],
-            tail: [[-41, 8, 10, 5.7], [-40, 17, 7, 5.4], [-25, 21, 5.5, 5.1], [-6, 22, 5, 4.8], [13, 19, 5, 4.5]],
+            body: [[-32, 0, 23, 23.5], [-14, 0, 24, 24.5], [6, 0, 21, 20.5], [18, 0, 21, 15]], head: [34, 0, 26],
+            fhip: [18, 8, 10], hhip: [-24, 9, 15], fpaw: [41, 7, -1], hpaw: [-10, 14, 0],
+            tail: tail([-49, 8, 11], [-47, 18, 7], [-31, 23, 5], [-12, 24, 4.5], [6, 22, 4.5]),
         },
-        ROLL: (P => ({...P, body: P.body.map(([f, s, u, r]) => [f, s, u - 4, r]), head: [31, 0, 22]}))(slim(ROLL)),
+        STRETCH: {...slim(STRETCH, 4), tail: tail([-34, 0, 62], [-42, 0, 74], [-44, 1, 90], [-41, 2, 105], [-46, 3, 117])},
+        ROLL: (P => ({...P, body: P.body.map(([f, s, u, r]) => [f, s, u - 3.5, r]), head: [32, 0, 22]}))(slim(ROLL)),
     },
-    skull: [22, 24.5, 21.5], muzzle: [8.5, 8.5, 7], snout: [14.5, -8], cheek: [4, 10.5, -4], jowl: [13, 13.5, 12],
-    eye: [.43, -.1, .31, .36],
-    ear: {root: [12, 10, 11, 13], half: [12.5, 11, -5.5], tip: [18, 13.5, 43.5, 46.5], depth: 7.5, point: 1.9},
-    fore: [7.6, 6.2, 5.6], hind: [11.5, 7.8, 5.8], haunch: [13.5, 9.5], paw: [7.8, 6.8, 5.6],
+    skull: [23, 26, 22.5], muzzle: [8, 7.5, 7], snout: [14, -9.5], cheek: [4, 10.5, -3], jowl: [13.5, 14.2, 12.5],
+    eye: [.43, -.12, .3, .35],
+    ear: {root: [13.5, 11, 12, 13], half: [12, 12, -4.5], tip: [18.5, 13.5, 42, 44.5], depth: 7.5, point: 2.1, cheek: [0, 14.5, 0, 11]},
+    fore: [9, 6.6, 5.7], hind: [13.5, 8.2, 5.8], haunch: [14.5, 9.5], paw: [7.4, 5.9, 4.9],
     curl: 0,
+    neck: [12, 14, 19],                     // joins head and body in one line
+    camera: [.914, .406],                   // 24 degrees
+    face: 1.02,                             // how far the face turns out to you
+    awake: true,                            // stretches with its eyes open
 };
 const blendPose = (a, b, k) => {
     if (k <= 0) return a;
@@ -315,7 +328,8 @@ function foot(p, duty, reach, lift) {
 export function drawCat(cr_, pose, coat) {
     cr = cr_;
     const pal = palette(coat), {base, mark, belly, line, outline, pattern} = coat;
-    const B = coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, LOAF} = B.poses;
+    const B = coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, LOAF, PLAY} = B.poses;
+    [CE, SE] = B.camera;
     const sit = smooth(0, 1, pose.sit), nap = smooth(0, 1, pose.nap), mv = clamp(pose.moving) * (1 - sit), run = smooth(0, 1, pose.run) * mv;
     const curl = nap * B.curl, loaf = smooth(0, 1, pose.loaf) * sit;
     const breath = sin(pose.t * 2.1), sway = sin(pose.t * 1.6), ph = pose.stride * TAU;
@@ -346,8 +360,11 @@ export function drawCat(cr_, pose, coat) {
     K = blendPose(K, SKID, skid);
     K = blendPose(blendPose(blendPose(K, NAP, nap), STRETCH, st), ROLL, down);
 
+    const play = sit * (1 - loaf) * bump(0, .2, .75, 1, w);
+    if (PLAY && play > 0) K = {...K, tail: blendPose({tail: K.tail}, PLAY, play).tail};
+
     // asleep it settles facing the viewer's side of the desk, so the curl and the face always read
-    const yaw = pose.yaw + nap * wrap(HALF - .75 * cos(pose.yaw) - pose.yaw);
+    const yaw = pose.yaw + nap * wrap(HALF - lerp(1.2, .75, B.curl) * cos(pose.yaw) - pose.yaw);
     cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
 
     air = (24 * sin(PI * hop) + 25 * sin(PI * jump) + 17 * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
@@ -361,7 +378,7 @@ export function drawCat(cr_, pose, coat) {
 
     // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
     const hw = yaw + pose.headYaw * .87 * (1 - nap) * (1 - down * .6);
-    const hyaw = hw + (.7 - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
+    const hyaw = hw + (B.face - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
     const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .3 * hit + .12 * wind + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
     const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + (.1 * prance + .07 * weary) * sin(ph) + (wipe * .22 + pose.tilt * .4) * (pose.swatSide >= 0 ? 1 : -1);
     const H = place(K.head[0] + mv * run * 2 * cos(ph) + lean, K.head[1] + pose.headYaw * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2);
@@ -386,6 +403,7 @@ export function drawCat(cr_, pose, coat) {
         const tip = [-2 - 14 * earBack + 2 * earUp, s * (lerp(ET[0], ET[1], side) + 9 * earBack - 2 * earUp), lerp(ET[2], ET[3], side) - 15 * earBack + 3.5 * earUp];
         const on = (k, x, z, r) => hp(lerp(a[0], tip[0], k) + b[0] * x + B.ear.depth * z, lerp(a[1], tip[1], k) + b[1] * x, lerp(a[2], tip[2], k) + b[2] * x, r);
         const P = [hp(...tip, B.ear.point)]; P[0][4] = 1;
+        if (B.ear.cheek) { const [f, q, u, r] = B.ear.cheek; P.push(hp(f, s * q, u, r)); }   // its outer edge runs on into the cheek
         for (const [k, z] of [[0, 1], [.36, .86], [.7, .5]]) for (let i = 0; i < 8; i++) { const q = on(k, cos(i / 8 * TAU) * z, sin(i / 8 * TAU) * z, .6); q[4] = min(1, k * 3.6 - .6); P.push(q); }
         const v = [tip[0] - a[0], tip[1] - a[1], tip[2] - a[2]];
         const n = [v[2] * b[1] * s - v[1] * b[2] * s, v[0] * b[2] * s - v[2] * b[0] * s, v[1] * b[0] * s - v[0] * b[1] * s];
@@ -410,7 +428,7 @@ export function drawCat(cr_, pose, coat) {
         if (front && (own || both > 0) && w > 0 && w < 1) {
             const live = (1 - nap) * still * (own ? 1 : both), slam = smooth(.26, .4, w) ** 1.6, back = bump(.56, .74, .8, 1, w), out = smooth(.27, .4, w) * (1 - smooth(.58, 1, w));
             raise = smooth(0, .22, w) * (1 - slam);
-            const R = [lerp(35, 31, sit), s * 21, lerp(46, 54, sit)], G = [lerp(53, 47, sit) - 8 * pose.miss, s * (7 + 25 * pose.miss), 0];
+            const R = [lerp(35, 31, sit), s * 21, lerp(46, 54, sit)], G = [(lerp(53, 47, sit) - 8 * pose.miss) * (1 + abs(sy) * (.559 / SE - 1)), s * (7 + 25 * pose.miss), 0];
             for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * out * (1 - raise));
             p[2] += live * back * 9;
             raise *= live; L.lift += 14 * raise;
@@ -421,7 +439,7 @@ export function drawCat(cr_, pose, coat) {
             const R = [lerp(36 + rub, 27, wipe), s * lerp(5, 17 + 2 * rub, wipe), lerp(56 + 3 * rub, 74 + 10 * rub, wipe)];
             for (let i = 0; i < 3; i++) p[i] += wash * (R[i] - p[i]);
             raise = max(raise, wash); L.lift += 14 * wash;
-            L.over = smooth(-.35, .1, sy); L.raise = raise;
+            L.over = smooth(-.35, .1, sy); L.raise = raise; L.wash = coat.plain;
         }
         const a = [p[0] - (front ? 1.5 : 3.5), p[1], p[2] + 9 * (1 - 2 * kick)];
         const m = [lerp(h[0], a[0], .5) + (front ? -2 : lerp(0, 6, foldS)), lerp(h[1], a[1], .5) + (front ? 0 : 3 * foldS * s), lerp(h[2], a[2], .5) + (front ? -9 * raise : 3 * foldS)];
@@ -506,13 +524,17 @@ export function drawCat(cr_, pose, coat) {
     tube(TP, TR, EDGE); fill(outline);
     for (const L of legs) { L.path(EDGE); fill(outline); }
     tube(BP, BR, EDGE); fill(outline);
+    const neck = B.neck && [at(BP, nb - 1), lerpN(BP[nb], H, .35), H];
+    if (neck) { tube(neck, B.neck, EDGE); fill(outline); }
     headPath(EDGE); fill(outline);
     for (const e of ears) { wrapPoints(e.P, EDGE); fill(outline); }
 
     const tailC = pattern === 'siamese' ? mark : pattern === 'calico' ? belly : base;
+    // A plain cat is one black shape: no contours, only the few soft lines drawn at the end.
+    const contour = (a = 1) => coat.plain ? cr.newPath() : fill(line, a);
     const paintTail = (a, b, front) => {
         const cut = front ? 1.2 : 0;
-        if (!front || b - a > 2.6) tube(TP, TR, LW, a + (front && a === 0 ? 2.2 : cut), b === NT ? NT : b - cut); fill(line);
+        if (!front || b - a > 2.6) tube(TP, TR, LW, a + (front && a === 0 ? 2.2 : cut), b === NT ? NT : b - cut); contour();
         tube(TP, TR, 0, a, b); fill(tailC);
         const band = (x, y, c) => { x = max(x, a); y = min(y, b); if (y > x) { tube(TP, TR, 0, x, y); fill(c); } };
         if (pattern === 'tabby') {
@@ -534,7 +556,7 @@ export function drawCat(cr_, pose, coat) {
             const d = dir(.75, 0, .65), k = foldS * LW * 1.1;
             cr.translate(d[0] * k, d[1] * k); L.path(0, from); cr.translate(-d[0] * k, -d[1] * k);
         }
-        fill(line, a);
+        if (L.wash) fill(line, a); else contour(a);
         L.path(0, from); fill(c, a);
         if (pal.paw !== base) {
             L.path(0, max(3.2, from)); fill(mix(pal.paw, line, .22 * (1 - L.near)), a);
@@ -542,6 +564,7 @@ export function drawCat(cr_, pose, coat) {
             const A = L.P[0], B = L.P[n], k = smooth(17, 8, hypot(A[0] - B[0], A[1] - B[1])) * smooth(4, 12, (A[1] - B[1]) * SE + (A[2] - B[2]) * CE);
             if (k > 0 && from < 1) { tube(L.P, L.R.map(r => r * k), 0, from, 3.2); fill(c, a); }
         }
+        if (coat.plain) return;
         const T = surface(L.paw, L.pF, L.pS, L.pU, ...B.paw);
         for (const x of [-.34, .34]) {
             const v = T.facing(1, x, .1);
@@ -549,10 +572,11 @@ export function drawCat(cr_, pose, coat) {
         }
     };
     paintTail(0, NT, false);
-    headPath(LW); fill(line);
+    headPath(LW); contour();
     for (const L of legs) if (L.near < 1) paintLeg(L, false, 0);
-    tube(BP, BR, LW); fill(line);
+    tube(BP, BR, LW); contour();
     tube(BP, BR); fill(base);
+    if (neck) { tube(neck, B.neck); fill(base); }
 
     // coat on the body
     {
@@ -576,14 +600,14 @@ export function drawCat(cr_, pose, coat) {
     // ears and head; an ear whose root faces the viewer sits on the head, the other peeks out from behind
     const paintEar = e => {
         const c = pattern === 'siamese' ? mark : pattern === 'calico' ? (e.s > 0 ? mark : belly) : base;
-        wrapPoints(e.P, LW, e.front); fill(line);
+        wrapPoints(e.P, LW, e.front); contour();
         wrapPoints(e.P); fill(c);
         if (e.vis > 0 && !coat.plain) { poly(e.I); fill(pal.inner, e.vis); }
     };
     for (const e of ears) if (!e.front) paintEar(e);
     // the jaw line over the body: the head shape slid towards the chin, so it tapers away at the nape
     const nape = hp(-.48 * RF, 0, .67 * RU), chin = hp(.16 * RF, 0, -.83 * RU), jl = max(12, hypot(chin[0] - nape[0], chin[1] - nape[1])) / LW * 1.15;
-    headPath(.2, (chin[0] - nape[0]) / jl, (chin[1] - nape[1]) / jl); fill(line);
+    headPath(.2, (chin[0] - nape[0]) / jl, (chin[1] - nape[1]) / jl); contour();
     headPath(); fill(base);
 
     // coat on the face
@@ -618,7 +642,7 @@ export function drawCat(cr_, pose, coat) {
     // muzzle
     if (facing > 0) { blob(muzE, 0, 2); fill(pal.muzzle, smooth(0, .2, facing)); }
     // eyes: the upper lid comes down over a fixed iris
-    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap) * (1 - clamp(pose.reach)), smooth(0, .5, happy), .92 * wash, .5 * weary);
+    const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), B.awake ? 0 : bump(.22, .42, .55, .75, stw) * (1 - nap) * (1 - clamp(pose.reach)), smooth(0, .5, happy), .92 * wash, .5 * weary);
     const arch = smooth(.4, 1, happy);        // a happy closed eye curves up, a sleepy one down
     const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
     const rings = coat.eyes === 'rings', [EA, EL, EW, EV] = B.eye;
@@ -636,7 +660,7 @@ export function drawCat(cr_, pose, coat) {
             disc(0, 0, .97, .97, 24); fill(coat.eye, show);
             const wide = max(startled, wild);
             if (rings) {                      // a thin ring round the dark: a fright thickens it
-                const k = .7 * (1 - .4 * wide); disc(0, 0, k, k, 24); fill(coat.plain ? base : pal.pupil, show);
+                const k = .7 * (1 - .4 * wide); disc(0, -.13 * play, k, k, 24); fill(coat.plain ? base : pal.pupil, show);
             } else {
                 disc(0, .03, .66 * (1 - .5 * wide), .8 * (1 - .5 * wide), 20); fill(pal.pupil, show * (1 - dizzy));
                 disc(-.28, .4, .3, .28, 12); fill(pal.white, show * (1 - dizzy));
@@ -648,8 +672,8 @@ export function drawCat(cr_, pose, coat) {
                 trace(P); stroke(rings ? coat.eye : pal.pupil, 2, show * dizzy);
             }
         }
-        if (angry > 0 && blink < .5) { const P = []; for (let i = 0; i <= 8; i++) { const x = i / 4 - 1; P.push(E.at(1.06 * EW * x, EV * min(rim(x), brow(x, s)))); } trace(P); stroke(pal.lid, 2.2, show * angry); }
-        if (blink > 0) { const P = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(1.03 * EW * x, EV * lerp(max(low(x), lid(x) - droop * s * x), .75 * rim(x) - .45, arch))); } trace(P); stroke(arch > 0 ? mix(pal.lid, pal.darkFace ? coat.eye : pal.lid, arch) : pal.lid, 2.4 + .6 * arch, show * smooth(.55, .95, blink)); }
+        if (angry > 0 && blink < .5 && !coat.plain) { const P = []; for (let i = 0; i <= 8; i++) { const x = i / 4 - 1; P.push(E.at(1.06 * EW * x, EV * min(rim(x), brow(x, s)))); } trace(P); stroke(pal.lid, 2.2, show * angry); }
+        if (blink > 0) { const P = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(1.03 * EW * x, EV * lerp(max(low(x), lid(x) - droop * s * x), .75 * rim(x) - .45, arch))); } trace(P); stroke(arch > 0 ? mix(pal.lid, pal.darkFace ? coat.eye : pal.lid, arch) : pal.lid, (coat.plain ? 1.6 : 2.4) + .6 * arch, show * smooth(.55, .95, blink)); }
     }
     // nose and mouth
     if (snout.facing(1, 0, .3) > .02) {
@@ -667,6 +691,18 @@ export function drawCat(cr_, pose, coat) {
             for (const s of [1, -1]) trace([snout.on(1, 0, 0), snout.on(1, s * .16, -.16), snout.on(1, s * .36, -.14), snout.on(1, s * .5, .04)]);
             stroke(pal.mouth, 1.5);
         }
+    }
+    // the few soft lines a plain cat has
+    if (coat.plain) {
+        const g = cy < 0 ? -1 : 1, side = smooth(.2, .6, abs(cy)) * (1 - down), soft = (P, a) => { if (a > .02) { trace(P); stroke(line, 1.2, a); } };
+        const lying = max(loaf, nap), hip = max(lying, play), h = K.hhip, P = [], Q = [];
+        for (let i = 0; i <= 10; i++) { const a = lerp(1.75, -.35, i / 10); P.push(place(h[0] + 13 * cos(a), 20 * g, h[2] + 4 + 14 * sin(a))); }
+        soft(P, side * hip);
+        const c = BP[floor(nb * .4)], t = atan2(c[1] - H[1], c[0] - H[0]);     // where the head lies on the shoulder
+        for (let i = 0; i <= 6; i++) { const a = t + lerp(-.42, .42, i / 6); Q.push([H[0] + 26 * cos(a), H[1] + 25 * sin(a)]); }
+        soft(Q, side * lying);
+        const front = sit * (1 - lying) * (1 - play) * smooth(-.1, .3, sy) * (1 - wash);
+        for (const s of [-1, 1]) soft([place(14, 5.5 * s - 3, 5), place(14, 5.5 * s - 2.5, 14), place(12, 5.5 * s - 1.5, 24)], front * .8);
     }
     // a raised paw comes in front of the face, paw first
     for (const L of legs) if (L.over > 0 && L.raise > .2) paintLeg(L, true, lerp(L.P.length - 2.4, 1.6, smooth(.2, .7, L.raise)), L.over);

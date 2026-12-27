@@ -9,7 +9,7 @@ import St from 'gi://St';
 
 import {CatBrain} from './brain.js';
 import {dress} from './coats.js';
-import {dotStyle, drawDot, isArrow} from './dot.js';
+import {dotStyle, drawDot, drawNudge, isArrow} from './dot.js';
 import {drawDust, drawHearts, drawStars, drawSweat, drawWord, drawZs} from './effects.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
 import {drawCat, EXTENT} from './rig.js';
@@ -77,7 +77,11 @@ export class Overlay {
             cr.scale(w / POINTER_SIZE, h / POINTER_SIZE);
             cr.translate(POINTER_SIZE / 2, POINTER_SIZE / 2);
             const style = dotStyle(this._dotId, this._coat);
-            const dot = () => drawDot(cr, style, this._press, this._burst, this._squash);
+            const dot = () => {
+                if (this._brain.nudge)
+                    drawNudge(cr, style, this._brain.nudge);
+                drawDot(cr, style, this._press, this._burst, this._squash);
+            };
             if (canDraw(this._shape) && this._pointer !== 'system')
                 drawPointer(cr, this._pointer, this._shape, style, {press: this._press, pop: this._pop, t: this._brain.pose.t, dot});
             else
@@ -358,7 +362,7 @@ export class Overlay {
             this._dot.queue_repaint();
 
         this._brain.step(dt, px, py);
-        if (this._burst !== this._brain.burst || this._squash !== this._brain.squash) {
+        if (this._burst !== this._brain.burst || this._squash !== this._brain.squash || this._brain.nudge) {
             this._burst = this._brain.burst;
             this._squash = this._brain.squash;
             this._dot.queue_repaint();
