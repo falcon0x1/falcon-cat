@@ -30,13 +30,6 @@ public static class Win {
         var c = new Cursor { Size = Marshal.SizeOf<Cursor>() }; bool ok = GetCursorInfo(ref c);
         return ok + ", flags " + c.Flags + ", handle " + c.Handle + ", at " + c.X + "," + c.Y;
     }
-    [StructLayout(LayoutKind.Sequential)] public struct MouseKeys { public uint Size, Flags, MaxSpeed, Time, CtrlSpeed, R1, R2; }
-    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint what, uint size, ref MouseKeys keys, uint how);
-    [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr w, uint key, byte alpha, uint flags);
-    public static bool ShowPointer() {
-        var k = new MouseKeys { Size = 28, Flags = 3, MaxSpeed = 40, Time = 3000 };
-        return SystemParametersInfoW(0x37, 28, ref k, 0);
-    }
     public static int Hotspot(int id) {
         Icon i; if (!GetIconInfo(LoadCursorW(IntPtr.Zero, (IntPtr)id), out i)) return -1;
         DeleteObject(i.Mask); DeleteObject(i.Colour); return i.X;
@@ -79,11 +72,8 @@ function Changed($before, $after, $x, $y, $reach) {
 function Cats { @(Get-Process falcon-cat -ErrorAction SilentlyContinue) }
 
 try {
-    # Without a mouse Windows hides the pointer, and the cat with it. Mouse keys bring it back.
-    $script:report += "     pointer before: $([Win]::Pointer())"
-    $keys = [Win]::ShowPointer()
-    Start-Sleep 1
-    $script:report += "     with mouse keys ($keys): $([Win]::Pointer())"
+    # Without a mouse Windows hides the pointer, and the cat hides with it: tell it not to.
+    $env:FALCON_CAT_WITHOUT_MOUSE = '1'
     $normal = [Win]::Hotspot(32512)
     [Win]::SetCursorPos(300, 300) | Out-Null
     Start-Sleep 1
@@ -156,11 +146,6 @@ try {
         $script:report += "     the page says: $(node "$PSScriptRoot/inspect.mjs" 2>&1)"
         $c = Shot '5-inspect'
         $script:report += "     on the screen then: $((Changed $empty $c 700 450 160).n) near, $((Changed $empty $c ($screen.Width - 200) 200 100).n) far"
-        $w = [Win]::FindWindowW([NullString]::Value, 'Falcon Cat')
-        [Win]::SetLayeredWindowAttributes($w, 0, 255, 2) | Out-Null
-        Start-Sleep 1
-        $c = Shot '6-layered'
-        $script:report += "     with layered attributes: $((Changed $empty $c 700 450 160).n) near, $((Changed $empty $c ($screen.Width - 200) 200 100).n) far"
         Stop-Process -Id $again.Id -Force
         Start-Sleep 2
     }

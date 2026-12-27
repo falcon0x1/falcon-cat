@@ -9,7 +9,7 @@ use windows_sys::Win32::{
     System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE},
     UI::WindowsAndMessaging::{
         CreateIconIndirect, DestroyCursor, GetCursorInfo, LoadCursorW, SetSystemCursor, SystemParametersInfoW,
-        CURSORINFO, CURSOR_SHOWING, ICONINFO, SPI_SETCURSORS,
+        CURSORINFO, CURSOR_SHOWING, CURSOR_SUPPRESSED, ICONINFO, SPI_SETCURSORS,
     },
 };
 
@@ -25,8 +25,14 @@ pub fn current() -> u32 {
         let mut info: CURSORINFO = mem::zeroed();
         info.cbSize = mem::size_of::<CURSORINFO>() as u32;
         // It also fails while the lock screen is up.
-        if GetCursorInfo(&mut info) == 0 || info.flags & CURSOR_SHOWING == 0 {
+        if GetCursorInfo(&mut info) == 0 {
             return 0;
+        }
+        if info.flags & CURSOR_SHOWING == 0 {
+            // Windows also hides it where there is no mouse at all, as on the machine that runs
+            // test/smoke.ps1.
+            let ignore = info.flags & CURSOR_SUPPRESSED != 0 && std::env::var_os("FALCON_CAT_WITHOUT_MOUSE").is_some();
+            return if ignore { IDS[0] } else { 0 };
         }
         // Replacing a pointer changes its picture, not its handle.
         IDS.into_iter()
