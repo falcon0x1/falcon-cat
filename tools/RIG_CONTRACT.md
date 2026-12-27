@@ -22,6 +22,9 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 - roll 0..1 one-shot (0 and 1 = normal): drops onto its side, rolls over its back with paws in the air, gets back up.
 - stretch 0..1 one-shot (0 and 1 = normal): front paws reach forward, chest down, rump up, then recover.
 - reach 0..1: 1 keeps the eyes open during a stretch, for pulling at something.
+- walks, shown while moving and not running: sneak (low, long careful steps), prance (high steps, head up), weary (head and
+  tail down, short steps), trot (diagonal legs together). Runs: bound (both sides together, big leaps), wild (wide eyes, puffed
+  tail). Each 0..1. skid 0..1 one-shot: brakes on stiff front legs.
 - both 0..1: the other paw joins the swat. miss 0..1: the swat lands wide.
 - jump 0..1 one-shot: a fright, straight up with a puffed tail. angry 0..1: cross eyes. tilt 0..1: puzzled head.
 - hop 0..1 one-shot (0 and 1 = on the ground): a leap, shadow stays below. crouch 0..1: low with the rump up, wiggling.

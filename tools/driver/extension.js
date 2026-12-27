@@ -432,6 +432,33 @@ export default class Driver extends Extension {
             await shot('r-dot-menu');
         };
 
+        scenarios.gaits = async () => {
+            const brain = overlay()._brain, seen = {};
+            for (const style of ['plain', 'sneak', 'prance', 'weary']) {
+                await move(300, 500, 500);
+                await sleep(500);
+                const walk = move(700, 500, 2900);
+                await sleep(200);
+                brain._sinceWoken = style === 'weary' ? 0 : Infinity;
+                brain._walkStyle = style;
+                await sleep(1500);
+                seen[style] = style === 'plain' ? pose().moving : pose()[style];
+                await shot(`y-${style}`);
+                await walk;
+            }
+            ok(Object.values(seen).every(v => v > 0.7), `every walk shows (${JSON.stringify(seen)})`);
+            let skid = 0, hop = 0;
+            for (const to of [1400, 200, 1400, 200]) {
+                await move(to, 500, 480);
+                for (let i = 0; i < 40; i++) {
+                    skid = Math.max(skid, pose().skid);
+                    hop = Math.max(hop, pose().hop);
+                    await sleep(25);
+                }
+            }
+            ok(skid > 0.5 && hop > 0.5, `runs end in a leap or a skid (${hop.toFixed(2)}, ${skid.toFixed(2)})`);
+        };
+
         // Cost of the cat while the pointer never rests, as the compositor sees it.
         scenarios.speed = async () => {
             const ms = [], brainOverlay = overlay();

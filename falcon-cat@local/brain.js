@@ -37,6 +37,10 @@ const PIN_AFTER = 0.7, JUMP_TIME = 0.55, PUZZLED_TIME = 1.2, GRUMPY_TIME = 1.4;
 const WORD_TIME = 0.9, WOBBLE_TIME = 0.7;
 const SLAM_WORDS = ['BONK!', 'POW!', 'BAP!', 'GOTCHA!'], MISS_EVERY = [5, 9], FRIGHT_EVERY = 3;
 
+// Ways of going. It picks one when it sets off after a rest, and for each run.
+const NEW_GAIT_AFTER = 1.5, WEARY_FOR = 7, PROUD_FOR = 12, WILD_AFTER = 1.6, SKID_TIME = 0.55;
+const WALKS = ['plain', 'plain', 'prance', 'sneak'], RUNS = ['gallop', 'bound', 'gallop', 'wild'];
+
 // How the cat answers the pointer's shape. Crossing something quickly is not worth an answer.
 const MOOD_DELAY = 0.15, REACH_TIME = 4, REACH_POSE = 0.48, OFFER_TIME = 3, CHASE_DELAY = 0.5, CHASE_TIME = 6, CHASE_SPEED = 6.5;
 
@@ -114,6 +118,12 @@ export class CatBrain {
         this._burst = this._dust = 0;
         this._clicks = [];
         this._ready = this._lift = 0;
+        this._walkStyle = 'plain';
+        this._runStyle = 'gallop';
+        this._restedFor = this._runFor = 0;
+        this._sinceWoken = this._sincePetted = Infinity;
+        this._sneak = this._prance = this._weary = this._trot = this._bound = this._wild = this._skid = 0;
+        this._skidNext = false;
         this._slamNext = false;
         this._slamming = this._missing = this._pinned = false;
         this._both = this._miss = this._angry = this._tilt = 0;
@@ -169,7 +179,7 @@ export class CatBrain {
             return 15;
         const busy = this._walking || this._moving > 0.01 || this._still < 0.4 ||
             this._swat || this._roll || this._stretch || this._meow || this._spin || this._dizzy ||
-            this._shakeOff || this._happy || this._hop || this._crouch || this._burst || this._dust || this._lift || this._chasing ||
+            this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing ||
             this._reach > 0 && this._reach < 1 || this._jump || this._tired || this._puzzled || this._angry || this._word.age || this._wobble || this._pinned;
         return busy ? Infinity : 30;
     }
@@ -418,20 +428,65 @@ export class CatBrain {
         const groundU = Math.hypot(this._vx, this._vy / GROUND) / k;
         // The last stretch of a gallop is a leap.
         this._sinceHop += dt;
-        if (!this._hop && this._walking && this._run > 0.6 && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
-            this._hop = 0.001;
+        if (!this._hop && !this._skid && this._walking && this._run > 0.6 && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
+            // Every other time it brakes instead, a little too late.
+            if (this._skidNext)
+                this._skid = this._dust = 0.001;
+            else
+                this._hop = 0.001;
+            this._skidNext = !this._skidNext;
             this._sinceHop = 0;
         }
         // Circling and treading happily on the spot move the legs as well.
         const [step, pep] = this._spin ? [1, 2.6] : this._petLeft ? [0.45, 1.4] : this._chasing ? [0.9, 2] : [0, 0];
         this._moving = ease(this._moving, Math.max(step, smooth(6, 60, groundU)), 14, dt);
         this._run = ease(this._run, this._spin ? 0.5 : smooth(260, 620, groundU), 9, dt);
+        this._chooseGait(dt, groundU);
         // Feet match the ground covered, up to the pace where legs would only blur.
-        const strideU = 60 + 90 * this._run;
+        const strideU = 60 + 90 * this._run + 30 * this._bound * this._run + (22 * this._sneak - 12 * this._weary) * (1 - this._run);
         const heading = Math.cos(this._yaw) * this._vx + Math.sin(this._yaw) * this._vy / GROUND;
         const pace = Math.min(groundU / strideU, 2.6 + 1.2 * this._run);
         this._stride += (Math.sign(heading) * pace + pep) * dt;
         this._stride -= Math.floor(this._stride);
+    }
+
+    _chooseGait(dt, groundU) {
+        this._sincePetted = this._happy ? 0 : this._sincePetted + dt;
+        this._sinceWoken = this._nap > 0.5 ? 0 : this._sinceWoken + dt;
+        if (!this._walking) {
+            this._restedFor += dt;
+        } else {
+            // There is a reason for most of them; without one, it is a matter of mood.
+            if (this._restedFor > NEW_GAIT_AFTER) {
+                this._walkStyle = this._sinceWoken < WEARY_FOR ? 'weary'
+                    : this._sincePetted < PROUD_FOR ? 'prance'
+                        : WALKS[this._between(0, WALKS.length - 1)];
+            }
+            this._restedFor = 0;
+        }
+        if (this._walkStyle === 'weary' && this._sinceWoken > WEARY_FOR)
+            this._walkStyle = 'plain';
+
+        if (this._run > 0.5) {
+            if (!this._runFor)
+                this._runStyle = RUNS[this._between(0, RUNS.length - 1)];
+            this._runFor += dt;
+            // A long chase goes to its head.
+            if (this._runFor > WILD_AFTER)
+                this._runStyle = 'wild';
+            this._walkStyle = 'plain';
+        } else if (this._run < 0.2) {
+            this._runFor = 0;
+        }
+
+        const level = (now, on, rate = 5) => ease(now, on ? 1 : 0, rate, dt);
+        this._sneak = level(this._sneak, this._walkStyle === 'sneak' && groundU < 230);
+        this._prance = level(this._prance, this._walkStyle === 'prance');
+        this._weary = level(this._weary, this._walkStyle === 'weary');
+        this._trot = ease(this._trot, smooth(130, 240, groundU), 6, dt);
+        this._bound = level(this._bound, this._runStyle === 'bound', 8);
+        this._wild = level(this._wild, this._runStyle === 'wild' && this._run > 0.5, 6);
+        this._skid = this._silly ? 0 : this._skid && this._skid + dt / SKID_TIME < 1 ? this._skid + dt / SKID_TIME : 0;
     }
 
     _turn(dt) {
@@ -709,6 +764,13 @@ export class CatBrain {
             roll: this._roll,
             stretch: this._nap < 0.3 ? this._stretch || REACH_POSE * this._reach : 0,
             reach: this._reach,
+            sneak: this._sneak,
+            prance: this._prance,
+            weary: this._weary,
+            trot: this._trot,
+            bound: this._bound,
+            wild: this._wild,
+            skid: this._skid,
             both: this._both,
             miss: this._miss,
             jump: this._jump,

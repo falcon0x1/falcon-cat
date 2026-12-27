@@ -16,7 +16,12 @@ To remove it: `./install.sh --remove`
 
 | You | The cat |
 | --- | --- |
-| move the pointer | walks after it, or gallops if you are quick and ends with a leap |
+| move the pointer | walks after it, or gallops if you are quick |
+| wake it and move | plods along, head down and half asleep |
+| stroke it, then move | struts, tail and paws high |
+| move slowly | now and then sneaks up on the dot |
+| chase it for a while | goes wild: wide eyes, puffed tail |
+| stop suddenly | leaps the last bit, or skids to a halt |
 | click | swats at the dot, and keeps its paw down while you hold |
 | double click | slams both paws down: BONK! |
 | click like mad | drums on the dot with both paws, then sits there panting |

@@ -9,7 +9,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
 const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
-    reach: [0, 1], both: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
+    reach: [0, 1], sneak: [0, 1], prance: [0, 1], weary: [0, 1], trot: [0, 1], bound: [0, 1], wild: [0, 1], skid: [0, 1], both: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
 function make(size = SIZE) {
@@ -86,6 +86,12 @@ const clicks = (c, n, gap, each = () => {}) => { for (let i = 0; i < n; i++) { c
 { const c = make(); c.run(.5); let missed = 0; for (let i = 0; i < 20; i++) { let m = 0; c.b.press(); c.b.release(); c.run(1.5, () => { m = Math.max(m, c.b.pose.miss); }); missed += m; } ok(missed >= 2 && missed <= 4, `misses now and then (${missed} of 20)`); }
 { const c = make(); c.b.setFunny(false); c.run(.5); let odd = 0; const see = () => { odd = Math.max(odd, c.b.pose.both, c.b.pose.angry, c.b.pose.miss, c.b.pose.jump, c.b.word.age); }; clicks(c, 16, .13, see); clicks(c, 12, .6, see); c.b.press(); c.run(1.5, () => { see(); }); c.b.release(); for (let i = 0; i < 4; i++) { c.b.meow(); c.run(1, () => { see(); }); } ok(odd === 0, 'none of that when switched off'); }
 { const c = make(); c.run(30); c.b.press(); c.b.release(); c.run(.4); ok(c.b.pose.angry > .9, 'a click that wakes it earns a cross look'); }
+{ const c = make(); c.run(20); let x = 800; c.run(2.5, () => { x += 2; return [x, 500]; }); ok(c.b.pose.weary > .9 && c.b.pose.moving > .5, 'plods when it has just been woken'); c.run(8, () => { x += 2; return [x, 500]; }); ok(c.b.pose.weary < .05, '  until it is awake'); }
+{ const c = make(); c.run(.5); c.run(2.6, t => [800 + 30 * Math.sin(t * 8), 500]); c.run(2.5); const [x0] = c.dot(); c.run(1.5, t => [x0 + 130 * t, 500]); ok(c.b.pose.prance > .9, 'struts after being stroked'); }
+{ const seen = new Set(), c = make(); let x = 800; for (let i = 0; i < 30; i++) { c.run(1.8); const dir = i % 2 ? -1 : 1; c.run(1.5, () => { x += 2 * dir; return [x, 500]; }); seen.add(['sneak', 'prance'].find(g => c.b.pose[g] > .8) ?? 'plain'); } ok(seen.size === 3, `walks in different ways (${[...seen].join(', ')})`); }
+{ const seen = new Set(), c = make(); let x = 800; for (let i = 0; i < 24; i++) { c.run(1.2); const dir = i % 2 ? -1 : 1; let top = {}; c.run(.8, () => { x += 25 * dir; for (const g of ['bound', 'wild']) if (c.b.pose.run > .5) top[g] = Math.max(top[g] ?? 0, c.b.pose[g]); return [x, 500]; }); seen.add(top.wild > .8 ? 'wild' : top.bound > .8 ? 'bound' : 'gallop'); } ok(seen.size === 3, `runs in different ways (${[...seen].join(', ')})`); }
+{ const c = make(); c.run(.5); let ends = []; for (let i = 0; i < 4; i++) { let hop = 0, skid = 0; const from = c.dot()[0], to = i % 2 ? 800 : 2200; c.run(1.5, t => { hop = Math.max(hop, c.b.pose.hop); skid = Math.max(skid, c.b.pose.skid); return [from + (to - from) * Math.min(1, t * 2.9), 500]; }); ends.push(hop > .8 ? 'leap' : skid > .8 ? 'skid' : '-'); c.run(1); } ok(ends.join() === 'leap,skid,leap,skid', `ends its runs in turn (${ends})`); }
+{ const c = make(); c.run(.5); let wild = 0; c.run(4, t => { wild = Math.max(wild, c.b.pose.wild); return [1500 + 1200 * Math.cos(t * 1.5), 1000 + 700 * Math.sin(t * 1.5)]; }); ok(wild > .9, 'goes wild on a long chase'); }
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
