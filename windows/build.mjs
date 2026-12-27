@@ -1,0 +1,21 @@
+// Puts the page together in dist/: the files in src/ plus the cat itself, which is
+// shared with the GNOME extension and never copied into the repository.
+import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const cat = join(here, '..', 'falcon-cat@local'), dist = join(here, 'dist');
+const SHARED = ['brain.js', 'coats.js', 'dot.js', 'effects.js', 'pointers.js', 'rig.js', 'scene.js'];
+
+rmSync(dist, {recursive: true, force: true});
+mkdirSync(join(dist, 'cat'), {recursive: true});
+cpSync(join(here, 'src'), dist, {recursive: true});
+cpSync(join(cat, 'sounds'), join(dist, 'sounds'), {recursive: true});
+for (const file of SHARED) {
+    // There is no Cairo in a browser: src/cairo.js does the same on a canvas.
+    const code = readFileSync(join(cat, file), 'utf8').replace(/from 'cairo'/, "from '../cairo.js'");
+    if (/from '(gi:|resource:|cairo)/.test(code))
+        throw new Error(`${file} needs something only GNOME has`);
+    writeFileSync(join(dist, 'cat', file), code);
+}

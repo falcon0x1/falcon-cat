@@ -1,7 +1,8 @@
 # Falcon Cat
 
 Your mouse pointer becomes a dot, and a small cat chases it around the desktop.
-It is a GNOME Shell extension for GNOME 50, and works on Wayland.
+It is a GNOME Shell extension for GNOME 50, and works on Wayland. There is also a
+[version for Windows](#windows).
 
 ![The eight coats](docs/coats.png)
 
@@ -69,11 +70,32 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
 The cat hides itself when an app hides the pointer (games, full-screen video), on the lock
 screen, while the screen magnifier is on, and in pictures taken with the screenshot tool.
 
+## Windows
+
+The same cat for Windows 10 and 11, in `windows/`. It is a first trial version. The cat icon sits in the
+notification area by the clock (perhaps behind the little `^`), with the same menu, plus
+**Start with Windows** and **Quit**.
+
+Windows warns about an unknown publisher the first time, because the installer is not signed:
+**More info**, then **Run anyway**.
+
+What is different from GNOME:
+
+- Sizes are picked from a list instead of a slider.
+- The cat cannot sit on top of some full-screen games, the Start menu or permission prompts.
+- It does not see clicks on programs that run as administrator.
+- It shows up in screenshots.
+
+To build it on Windows you need Node and Rust: `npm install` and `npm run build` in `windows/`. On Linux,
+with mingw-w64 and nsis, `npm run build-from-linux` makes the same installer. Every push also builds one, under
+**Actions** on GitHub.
+
 ## If something goes wrong
 
     gnome-extensions disable falcon-cat@local
 
-brings the normal pointer back at once.
+brings the normal pointer back at once. On Windows, end `falcon-cat` in the Task Manager; the normal
+pointer comes back by itself.
 
 ## For tinkering
 
@@ -86,3 +108,6 @@ brings the normal pointer back at once.
   throwaway headless shells with a virtual mouse, away from your session.
 - `gjs -m tools/render.js falcon-cat@local/rig.js <folder>` then `tools/check.py <folder>` renders
   every pose and checks the drawing.
+- `scene.js` and all the drawing files are shared with Windows. There, `windows/src/cairo.js` draws them on a
+  web page, `windows/src-tauri` is the window, the mouse and the system pointers, and
+  `node windows/test/run.mjs` tries the page with a pretend Windows (needs Playwright).

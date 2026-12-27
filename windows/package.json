@@ -1,0 +1,15 @@
+{
+  "name": "falcon-cat-windows",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dist": "node build.mjs",
+    "build": "tauri build",
+    "build-from-linux": "tauri build --target x86_64-pc-windows-gnu",
+    "test": "node test/run.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

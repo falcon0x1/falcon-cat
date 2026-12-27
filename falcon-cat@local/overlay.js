@@ -10,9 +10,9 @@ import St from 'gi://St';
 import {CatBrain} from './brain.js';
 import {dress} from './coats.js';
 import {dotStyle, drawDot, drawNudge, isArrow} from './dot.js';
-import {drawDust, drawHearts, drawStars, drawSweat, drawWord, drawZs} from './effects.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
-import {drawCat, EXTENT} from './rig.js';
+import {EXTENT} from './rig.js';
+import {paintScene} from './scene.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
 
 const POP_TIME = 0.14;       // s, for a new pointer shape to appear
@@ -379,39 +379,6 @@ export class Overlay {
     _paintCat(cr, w, h) {
         cr.scale(w / (EXTENT.left + EXTENT.right), h / (EXTENT.up + EXTENT.down));
         cr.translate(EXTENT.left, EXTENT.up);
-        const {pose, snoring, dust, tired, word} = this._brain, {line, outline} = this._coat;
-        if (dust)
-            drawDust(cr, dust);
-        drawCat(cr, pose, this._coat);
-        // Signs float over its head, whichever way it faces.
-        const above = (forward, up, draw) => {
-            cr.save();
-            cr.translate(forward * Math.cos(pose.yaw), forward * Math.sin(pose.yaw) * 0.55 - up);
-            draw();
-            cr.restore();
-        };
-        if (snoring > 0) {
-            cr.save();
-            cr.translate(26 * Math.cos(pose.yaw) + 8, -50);
-            drawZs(cr, pose.t, snoring, line, outline);
-            cr.restore();
-        }
-        if (pose.happy > 0)
-            above(26, 84, () => drawHearts(cr, pose.t, pose.happy, outline));
-        if (tired > 0)
-            above(20, 82, () => drawSweat(cr, pose.t, tired, outline));
-        if (word.age) {
-            // Marks go beside the head; words need the room above it.
-            const mark = word.text.length < 3;
-            above(mark ? 0 : 14, mark ? 96 : 112, () => {
-                cr.translate(mark ? 58 : 0, 0);
-                drawWord(cr, word.text, word.age, line, outline);
-            });
-        }
-        if (pose.dizzy > 0) {
-            // The head is on the floor in the middle of a roll.
-            const lying = Math.sin(Math.PI * pose.roll);
-            above(34, 100 - 48 * lying, () => drawStars(cr, pose.t, pose.dizzy, outline));
-        }
+        paintScene(cr, this._brain, this._coat);
     }
 }
