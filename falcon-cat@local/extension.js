@@ -38,6 +38,7 @@ export default class FalconCatExtension extends Extension {
                 this._overlay?.setPointer(this._settings.get_string('pointer'));
                 this._syncPointerMenu();
             },
+            'changed::funny-clicks', () => this._overlay?.setFunny(this._settings.get_boolean('funny-clicks')),
             'changed::size', () => this._overlay?.setSize(this._settings.get_int('size')),
             'changed::keep-pointer', () => this._overlay?.setKeepPointer(this._settings.get_boolean('keep-pointer')),
             this);
@@ -80,6 +81,7 @@ export default class FalconCatExtension extends Extension {
                 coat: this._settings.get_string('coat'),
                 dot: this._settings.get_string('dot'),
                 pointer: this._settings.get_string('pointer'),
+                funny: this._settings.get_boolean('funny-clicks'),
                 size: this._settings.get_int('size'),
                 keepPointer: this._settings.get_boolean('keep-pointer'),
                 onSound: name => this._play(name),
@@ -156,6 +158,7 @@ export default class FalconCatExtension extends Extension {
         this._syncCoatMenu();
 
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        menu.addMenuItem(this._switch('Funny clicks', 'funny-clicks'));
         menu.addMenuItem(this._switch('Keep the normal pointer', 'keep-pointer'));
         menu.addMenuItem(this._switch('Sounds', 'sounds', on => on && this._play('meow')));
 

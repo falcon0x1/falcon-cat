@@ -10,7 +10,7 @@ import St from 'gi://St';
 import {CatBrain} from './brain.js';
 import {coatById} from './coats.js';
 import {dotStyle, drawDot, isArrow} from './dot.js';
-import {drawDust, drawHearts, drawStars, drawZs} from './effects.js';
+import {drawDust, drawHearts, drawStars, drawSweat, drawWord, drawZs} from './effects.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
 import {drawCat, EXTENT} from './rig.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
@@ -43,11 +43,12 @@ export class Overlay {
      * @param {string} params.coat - an id from coats.js
      * @param {string} params.dot - an id from dot.js
      * @param {string} params.pointer - an id from pointers.js
+     * @param {boolean} params.funny - jokes when you click
      * @param {number} params.size - standing height in pixels
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with 'meow', 'purr' or 'chirp'
      */
-    constructor({coat, dot, pointer, size, keepPointer, onSound}) {
+    constructor({coat, dot, pointer, funny, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
@@ -57,7 +58,7 @@ export class Overlay {
         this._shape = {kind: 'arrow'}; // what the pointer means, from shapes.js; null = leave it to the real one
         this._shapeAsked = 0;
         this._pop = 1;
-        this._burst = 0;
+        this._burst = this._squash = 0;
         this._keepPointer = keepPointer;
         this._hiders = new Set();
         this._press = 0;
@@ -66,6 +67,7 @@ export class Overlay {
         this._lastStep = this._lastPaint = 0;
 
         this._brain = new CatBrain({size, onSound});
+        this._brain.setFunny(funny);
         this._brain.place(...global.get_pointer());
 
         this._cat = new Canvas((cr, w, h) => this._paintCat(cr, w, h));
@@ -73,7 +75,7 @@ export class Overlay {
             cr.scale(w / POINTER_SIZE, h / POINTER_SIZE);
             cr.translate(POINTER_SIZE / 2, POINTER_SIZE / 2);
             const style = dotStyle(this._dotId, this._coat);
-            const dot = () => drawDot(cr, style, this._press, this._burst);
+            const dot = () => drawDot(cr, style, this._press, this._burst, this._squash);
             if (canDraw(this._shape) && this._pointer !== 'system')
                 drawPointer(cr, this._pointer, this._shape, style, {press: this._press, pop: this._pop, t: this._brain.pose.t, dot});
             else
@@ -131,6 +133,10 @@ export class Overlay {
         this._pointer = pointerById(id).id;
         this._dot.queue_repaint();
         this._syncVisible();
+    }
+
+    setFunny(funny) {
+        this._brain.setFunny(funny);
     }
 
     setSize(size) {
@@ -345,8 +351,9 @@ export class Overlay {
             this._dot.queue_repaint();
 
         this._brain.step(dt, px, py);
-        if (this._burst !== this._brain.burst) {
+        if (this._burst !== this._brain.burst || this._squash !== this._brain.squash) {
             this._burst = this._brain.burst;
+            this._squash = this._brain.squash;
             this._dot.queue_repaint();
         }
         const k = this._size / 100;
@@ -361,7 +368,7 @@ export class Overlay {
     _paintCat(cr, w, h) {
         cr.scale(w / (EXTENT.left + EXTENT.right), h / (EXTENT.up + EXTENT.down));
         cr.translate(EXTENT.left, EXTENT.up);
-        const {pose, snoring, dust} = this._brain, {line, outline} = this._coat;
+        const {pose, snoring, dust, tired, word} = this._brain, {line, outline} = this._coat;
         if (dust)
             drawDust(cr, dust);
         drawCat(cr, pose, this._coat);
@@ -380,6 +387,16 @@ export class Overlay {
         }
         if (pose.happy > 0)
             above(26, 84, () => drawHearts(cr, pose.t, pose.happy, outline));
+        if (tired > 0)
+            above(20, 82, () => drawSweat(cr, pose.t, tired, outline));
+        if (word.age) {
+            // Marks go beside the head; words need the room above it.
+            const mark = word.text.length < 3;
+            above(mark ? 0 : 14, mark ? 96 : 112, () => {
+                cr.translate(mark ? 58 : 0, 0);
+                drawWord(cr, word.text, word.age, line, outline);
+            });
+        }
         if (pose.dizzy > 0) {
             // The head is on the floor in the middle of a roll.
             const lying = Math.sin(Math.PI * pose.roll);

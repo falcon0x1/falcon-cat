@@ -40,8 +40,9 @@ export const isArrow = (hotX, hotY, width, height) => hotX < 0.24 * width && hot
  * @param {object} style - from dotStyle()
  * @param {number} press - 0..1, how far the button is down
  * @param {number} burst - 0..1, progress of the lines that fly off when the paw lands; 0 = none
+ * @param {number} squash - how flat it is; it stays centred on the hotspot
  */
-export function drawDot(cr, {fill, edge, laser}, press, burst) {
+export function drawDot(cr, {fill, edge, laser}, press, burst, squash = 0) {
     if (laser) {
         const glow = new Cairo.RadialGradient(0, 0, 2, 0, 0, 15);
         glow.addColorStopRGBA(0, ...fill, 0.55);
@@ -73,9 +74,12 @@ export function drawDot(cr, {fill, edge, laser}, press, burst) {
         cr.arc(0, 0, radius, 0, 2 * Math.PI);
         cr.fill();
     };
+    cr.save();
+    cr.scale(1 + squash, 1 - squash);
     const r = (laser ? 4.6 : 5.4) - 1.3 * press;
     disc(edge, 0.95, r + (laser ? 1.5 : 2)); // keeps it visible on its own colour
     disc(fill, 1, r);
     if (laser)
         disc(fill.map(v => v + (1 - v) * 0.8), 1, r * 0.4);
+    cr.restore();
 }

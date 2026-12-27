@@ -366,6 +366,49 @@ export default class Driver extends Extension {
             app.force_exit();
         };
 
+        scenarios.jokes = async () => {
+            await move(800, 500, 200);
+            await sleep(900);
+            for (let i = 0; i < 2; i++) {
+                press(Clutter.BUTTON_PRIMARY, true);
+                await sleep(50);
+                press(Clutter.BUTTON_PRIMARY, false);
+                await sleep(90);
+            }
+            await sleep(170);
+            await shot('v-slam1');
+            await sleep(200);
+            ok(overlay()._brain.word.text.endsWith('!'), `double click: ${overlay()._brain.word.text}`);
+            await shot('v-slam2');
+            await sleep(1500);
+            for (let i = 0; i < 16; i++) {
+                press(Clutter.BUTTON_PRIMARY, true);
+                await sleep(50);
+                press(Clutter.BUTTON_PRIMARY, false);
+                await sleep(70);
+            }
+            ok(pose().angry > 0.9, 'clicking like mad: frenzy');
+            await shot('w-frenzy');
+            await sleep(1300);
+            ok(overlay()._brain.tired > 0.5, '  then out of breath');
+            await shot('w-tired');
+            await sleep(2500);
+            press(Clutter.BUTTON_PRIMARY, true);
+            await sleep(1500);
+            ok(pose().both === 1, 'holding: pinned');
+            await shot('x-pin');
+            press(Clutter.BUTTON_PRIMARY, false);
+            await sleep(260);
+            ok(pose().jump > 0, '  released: a fright');
+            await shot('x-jump');
+            await sleep(1500);
+            settings.set_boolean('funny-clicks', false);
+            press(Clutter.BUTTON_PRIMARY, true);
+            await sleep(1200);
+            ok(pose().both === 0, 'switched off: only the swat');
+            press(Clutter.BUTTON_PRIMARY, false);
+        };
+
         scenarios.play = async () => {
             await move(800, 500, 200);
             await sleep(900);

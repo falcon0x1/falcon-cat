@@ -22,6 +22,10 @@
       <default>84</default>
       <summary>Height of the standing cat, in pixels</summary>
     </key>
+    <key name="funny-clicks" type="b">
+      <default>true</default>
+      <summary>Slams, misses, frenzies and frights when you click</summary>
+    </key>
     <key name="keep-pointer" type="b">
       <default>false</default>
       <summary>Keep the normal pointer instead of the dot</summary>

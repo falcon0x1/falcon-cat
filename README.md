@@ -18,10 +18,14 @@ To remove it: `./install.sh --remove`
 | --- | --- |
 | move the pointer | walks after it, or gallops if you are quick and ends with a leap |
 | click | swats at the dot, and keeps its paw down while you hold |
-| click quickly a few times | keeps a paw raised for the next one |
+| double click | slams both paws down: BONK! |
+| click like mad | drums on the dot with both paws, then sits there panting |
+| hold the button | pins the dot and wiggles; let go and it jumps |
+| click while it sleeps | gives you a cross look |
+| click once, now and then | misses, and wonders why |
 | stroke slowly back and forth next to it | is happy: purrs, dances, hearts |
 | twitch the dot a little | crouches, wiggles and pounces |
-| right or middle click | meows |
+| right or middle click | meows, and every third time gets a fright |
 | shake the pointer side to side | runs in circles, falls over dizzy, shakes it off |
 | stop for a second | sits down, watches the dot, washes its face |
 | stop for ten seconds | yawns, curls up and naps |
@@ -50,6 +54,7 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
   green or blue laser.
 - **Resize, link and text**: what the pointer turns into there. Paws, a tail, the dot with small
   signs, or your system's own.
+- **Funny clicks**: switch it off for one plain swat per click.
 - **Keep the normal pointer**: the cat follows your usual pointer instead of a dot.
 - **Sounds**: meow, chirp and purr. Off by default.
 

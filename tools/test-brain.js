@@ -9,7 +9,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
 const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
-    reach: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
+    reach: [0, 1], both: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
 function make(size = SIZE) {
@@ -79,6 +79,13 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
 { const c = make(); c.run(.5); c.b.setMood('text'); c.run(3, t => [800 + 5 * Math.sin(t * 9), 500]); ok(c.b.pose.crouch === 0, 'does not stalk while you work on text'); c.run(1.2); ok(c.b.pose.sit === 1, '  but sits down soon'); }
 { const c = make(); c.run(.5); c.b.setMood('busy'); c.run(.6); let turned = 0, last = c.b.pose.yaw; c.run(3, () => { const y = c.b.pose.yaw; turned += Math.atan2(Math.sin(y - last), Math.cos(y - last)); last = y; }); ok(turned > 12, `chases its tail while things load (${turned.toFixed(1)} rad)`);
   c.run(6); ok(c.b.pose.sit === 1, '  then sits and waits'); }
+const clicks = (c, n, gap, each = () => {}) => { for (let i = 0; i < n; i++) { c.b.press(); c.run(.05, () => { each(); }); c.b.release(); c.run(gap - .05, () => { each(); }); } };
+{ const c = make(); c.run(.5); let both = 0, word = ''; const see = () => { both = Math.max(both, c.b.pose.both); if (c.b.word.age) word = c.b.word.text; }; clicks(c, 2, .18, see); c.run(.6, () => { see(); }); ok(both === 1 && /!$/.test(word), `a double click is a slam (${word})`); c.run(1.5); ok(!c.b.pose.swat && !c.b.word.age, '  and it is over soon'); }
+{ const c = make(); c.run(.5); let hits = 0, last = 0; clicks(c, 16, .13, () => { if (c.b.burst && c.b.burst < last || c.b.burst && !last) hits++; last = c.b.burst; }); ok(c.b.pose.angry === 1 && hits > 5, `clicking like mad: a frenzy (${hits} hits)`); c.run(1.2); ok(c.b.tired > .5 && c.b.pose.sit === 1, '  then it is out of breath'); c.run(3); ok(c.b.tired === 0 && c.b.pose.angry === 0, '  and recovers'); }
+{ const c = make(); c.run(.5); c.b.press(); c.run(1.4); ok(c.b.pose.both === 1 && c.b.pose.crouch === 1 && c.b.squash > 0, 'holding pins the dot'); c.b.release(); c.run(.15); ok(c.b.pose.jump > 0 && c.b.word.text === '!', '  and letting go makes it jump'); c.run(1.5); ok(!c.b.pose.jump && !c.b.pose.both && c.b.squash === 0, '  once'); }
+{ const c = make(); c.run(.5); let missed = 0; for (let i = 0; i < 20; i++) { let m = 0; c.b.press(); c.b.release(); c.run(1.5, () => { m = Math.max(m, c.b.pose.miss); }); missed += m; } ok(missed >= 2 && missed <= 4, `misses now and then (${missed} of 20)`); }
+{ const c = make(); c.b.setFunny(false); c.run(.5); let odd = 0; const see = () => { odd = Math.max(odd, c.b.pose.both, c.b.pose.angry, c.b.pose.miss, c.b.pose.jump, c.b.word.age); }; clicks(c, 16, .13, see); clicks(c, 12, .6, see); c.b.press(); c.run(1.5, () => { see(); }); c.b.release(); for (let i = 0; i < 4; i++) { c.b.meow(); c.run(1, () => { see(); }); } ok(odd === 0, 'none of that when switched off'); }
+{ const c = make(); c.run(30); c.b.press(); c.b.release(); c.run(.4); ok(c.b.pose.angry > .9, 'a click that wakes it earns a cross look'); }
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }

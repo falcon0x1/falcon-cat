@@ -268,6 +268,7 @@ export function drawCat(cr_, pose, coat) {
     const crouch = smooth(0, 1, pose.crouch) * (1 - sit), wag = crouch * 3.6 * sin(pose.t * 17);
     const gr = clamp(pose.groom), grLive = sit * (1 - nap), wash = bump(0, .14, .82, 1, gr) * grLive, wipe = bump(.46, .58, .74, .86, gr) * grLive;
     const rub = sin(pose.t * 8);
+    const jump = clamp(pose.jump), startled = bump(0, .12, .7, 1, jump) * (1 - nap), both = clamp(pose.both), angry = smooth(0, 1, pose.angry) * (1 - nap);
     const happy = smooth(0, 1, pose.happy) * (1 - nap), dizzy = smooth(0, 1, pose.dizzy) * (1 - nap);
 
     // --- skeleton ---
@@ -279,9 +280,9 @@ export function drawCat(cr_, pose, coat) {
     const yaw = pose.yaw + nap * wrap(HALF - .75 * cos(pose.yaw) - pose.yaw);
     cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
 
-    air = 24 * sin(PI * hop) * (1 - down);
+    air = (24 * sin(PI * hop) + 25 * sin(PI * jump)) * (1 - down);
     const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * lerp(1.6 * sin(2 * ph + .6), 6 * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
-    const pitch = mv * run * 7 * sin(ph) - 7 * hit + 3 * wind, lean = 6 * hit - 3 * wind;
+    const pitch = mv * run * 7 * sin(ph) - 7 * hit + 3 * wind + both * (15 * wind - 5 * hit), lean = 6 * hit - 3 * wind;
     const body = spline(K.body, 7).map(([f, s, u, r]) => {
         const e = (f + 8) / 30;
         return {f: f + lean * clamp(e + .3), s: s + wag * clamp(.5 - e) + happy * 2.5 * sin(pose.t * 9) * (e - .1), u: u + bob + pitch * e, r: r * (1 + .012 * breath)};
@@ -292,7 +293,7 @@ export function drawCat(cr_, pose, coat) {
     const hw = yaw + pose.headYaw * .87 * (1 - nap) * (1 - down * .6);
     const hyaw = hw + (.7 - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
     const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .3 * hit + .12 * wind + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub;
-    const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + wipe * .22 * (pose.swatSide >= 0 ? 1 : -1);
+    const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + (wipe * .22 + pose.tilt * .4) * (pose.swatSide >= 0 ? 1 : -1);
     const H = place(K.head[0] + mv * run * 2 * cos(ph) + lean, K.head[1] + pose.headYaw * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2);
     const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
     const wdir = (f, s, u) => {        // head-local direction to screen
@@ -332,12 +333,13 @@ export function drawCat(cr_, pose, coat) {
         const h = [hip[0] + (front ? lean : 0), hip[1] * side + (front ? 0 : wag), hip[2] + bob + pitch * (hip[0] + 8) / 30];
         // on its back the paws stand up, curl over and paddle a little; going over they are tucked in
         const kick = down * bellyUp, wave = kick * 4 * sin(rw * 40 + (front ? 0 : 2) + (s > 0 ? 0 : 1.7)) + kick * dizzy * 3 * sin(pose.t * 5 + (front ? 0 : 2) + s);
-        const p = [paw[0] + df + wave, paw[1] * side, lerp(paw[2] + up, lerp(2, paw[2], bellyUp), down)];
+        const p = [paw[0] + df + wave + startled * (front ? 7 : -6), paw[1] * side + startled * 5 * s, lerp(paw[2] + up, lerp(2, paw[2], bellyUp), down)];
         let raise = 0;
-        if (front && s === (pose.swatSide >= 0 ? 1 : -1) && w > 0 && w < 1) {
-            const live = (1 - nap) * still, slam = smooth(.26, .4, w) ** 1.6, back = bump(.56, .74, .8, 1, w), out = smooth(.27, .4, w) * (1 - smooth(.58, 1, w));
+        const own = s === (pose.swatSide >= 0 ? 1 : -1);
+        if (front && (own || both > 0) && w > 0 && w < 1) {
+            const live = (1 - nap) * still * (own ? 1 : both), slam = smooth(.26, .4, w) ** 1.6, back = bump(.56, .74, .8, 1, w), out = smooth(.27, .4, w) * (1 - smooth(.58, 1, w));
             raise = smooth(0, .22, w) * (1 - slam);
-            const R = [lerp(35, 31, sit), s * 21, lerp(46, 54, sit)], G = [lerp(53, 47, sit), s * 7, 0];
+            const R = [lerp(35, 31, sit), s * 21, lerp(46, 54, sit)], G = [lerp(53, 47, sit) - 8 * pose.miss, s * (7 + 25 * pose.miss), 0];
             for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * out * (1 - raise));
             p[2] += live * back * 9;
             raise *= live; L.lift += 14 * raise;
@@ -373,7 +375,7 @@ export function drawCat(cr_, pose, coat) {
     const TS = spline(K.tail.map(([f, s, u, r], i) => {
         const e = (i / 4) ** 1.3 * (1 - .85 * nap) * (1 - .6 * sit);
         return [f, s + tw * 20 * e, u + bob * (1 - i / 5) * (1 - sit) + mv * run * 6 * sin(ph - i * .6) * i / 4, r];
-    }), NT), TR = TS.map(q => q[3]);
+    }), NT), TR = TS.map((q, i) => q[3] * (1 + .6 * startled * smooth(0, 4, i)));   // a fright puffs the tail
     // the tail stays on the ground while the body rolls, so it follows the roll only at its root
     const TP = TS.map((q, i) => {
         const A = place(q[0], q[1], q[2]), e = smooth(0, .5, i / NT) * down;
@@ -546,18 +548,19 @@ export function drawCat(cr_, pose, coat) {
     const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), bump(.22, .42, .55, .75, stw) * (1 - nap) * (1 - clamp(pose.reach)), smooth(0, .5, happy), .92 * wash);
     const arch = smooth(.4, 1, happy);        // a happy closed eye curves up, a sleepy one down
     const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
+    const brow = (x, s) => 1.15 + angry * (.75 * x * s - .75);     // a cross look: the inner ends come down
     for (const s of [1, -1]) {
         const E = skull.frame(s * .47, 0), show = smooth(.17, .28, E.facing);
         if (show <= 0) continue;
         const disc = (x0, y0, rx, ry, n, m = 1) => {
             const P = [];
-            for (let i = 0; i < n; i++) { const x = x0 + rx * cos(i / n * TAU), y = y0 + ry * sin(i / n * TAU), z = clamp(x / m, -1, 1); P.push(E.at(.32 * x, .385 * clamp(y, m * low(z), max(m * low(z), m * lid(z) - droop * s * z)))); }
+            for (let i = 0; i < n; i++) { const x = x0 + rx * cos(i / n * TAU), y = y0 + ry * sin(i / n * TAU), z = clamp(x / m, -1, 1); P.push(E.at(.32 * x, .385 * clamp(y, m * low(z), max(m * low(z), m * min(lid(z), brow(z, s)) - droop * s * z)))); }
             poly(P);
         };
         if (blink < .97) {
             disc(0, 0, 1.1, 1.1, 24, 1.1); fill(pal.ring, show);
             disc(0, 0, .97, .97, 24); fill(coat.eye, show);
-            disc(0, .03, .66, .8, 20); fill(pal.pupil, show * (1 - dizzy));
+            disc(0, .03, .66 * (1 - .5 * startled), .8 * (1 - .5 * startled), 20); fill(pal.pupil, show * (1 - dizzy));
             disc(-.28, .4, .3, .28, 12); fill(pal.white, show * (1 - dizzy));
             disc(.3, -.42, .15, .14, 10); fill(pal.white, show * .85 * (1 - dizzy));
             if (dizzy > 0) {                  // a spiral where the pupil was
@@ -566,6 +569,7 @@ export function drawCat(cr_, pose, coat) {
                 trace(P); stroke(pal.pupil, 2, show * dizzy);
             }
         }
+        if (angry > 0 && blink < .5) { const P = []; for (let i = 0; i <= 8; i++) { const x = i / 4 - 1; P.push(E.at(.34 * x, .385 * min(rim(x), brow(x, s)))); } trace(P); stroke(pal.lid, 2.2, show * angry); }
         if (blink > 0) { const P = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(.33 * x, .385 * lerp(max(low(x), lid(x) - droop * s * x), .75 * rim(x) - .45, arch))); } trace(P); stroke(arch > 0 ? mix(pal.lid, pal.darkFace ? coat.eye : pal.lid, arch) : pal.lid, 2.4 + .6 * arch, show * smooth(.55, .95, blink)); }
     }
     // nose and mouth
