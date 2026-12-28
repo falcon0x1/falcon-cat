@@ -1,7 +1,9 @@
 // Asks a running page, over WebView2's debugging port, what it thinks it is showing.
 // With `box`: lets the cat do nothing but that, often, and waits until the box is on the screen.
+// With `panel`: opens the settings panel and says where its third cat is. With `title`: what the panel says now.
 const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
-const ws = new WebSocket(pages.find(p => p.type === 'page').webSocketDebuggerUrl);
+const mode = process.argv[2], isPanel = p => p.url.includes('panel.html');
+const ws = new WebSocket(pages.find(p => p.type === 'page' && isPanel(p) === (mode === 'title')).webSocketDebuggerUrl);
 await new Promise(done => ws.addEventListener('open', done));
 const look = `(async () => {
     const c = document.getElementById('cat'), {data} = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -28,7 +30,19 @@ const box = `(async () => {
     await new Promise(done => setTimeout(done, 3000));
     return front.style.visibility === 'visible' ? 'box ' + front.style.transform : 'no box ' + JSON.stringify(await window.__TAURI__.core.invoke('read_pointer'));
 })()`;
-const wanted = process.argv[2] === 'box' ? box : look;
+const panel = `(async () => {
+    const {core: {invoke}, event: {listen}} = window.__TAURI__;
+    const seat = new Promise(done => listen('panel', ({payload}) => payload && done(payload)));
+    await invoke('open_panel');
+    const {x, y, width, height, room} = await seat;
+    await new Promise(done => setTimeout(done, 4000));
+    return JSON.stringify({x, y, width, height, room, scale: devicePixelRatio, cat: document.getElementById('cat').style.transform});
+})()`;
+const title = `(async () => {
+    const {left, top, width, height} = document.querySelectorAll('.cat')[2].getBoundingClientRect();
+    return document.getElementById('title').textContent + ' ' + Math.round((left + width / 2) * devicePixelRatio) + ' ' + Math.round((top + height / 2) * devicePixelRatio);
+})()`;
+const wanted = {box, panel, title}[mode] ?? look;
 const ask = () => ws.send(JSON.stringify({id: 1, method: 'Runtime.evaluate', params: {expression: wanted, awaitPromise: true}}));
 ws.addEventListener('message', ({data}) => {
     const {result, exceptionDetails} = JSON.parse(data).result ?? {result: {value: 'again'}};

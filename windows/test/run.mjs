@@ -30,12 +30,19 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const browser = await chromium.launch();
 const SCALE = 1.5;
-const page = await browser.newPage({viewport: {width: 1000, height: 640}, deviceScaleFactor: SCALE});
-page.on('pageerror', e => ok(false, `page error: ${e.message}`));
-page.on('console', m => m.type() === 'error' && ok(false, `console: ${m.text()}`));
+const context = await browser.newContext({viewport: {width: 1000, height: 640}, deviceScaleFactor: SCALE});
+const page = await context.newPage(), panel = await context.newPage();
+await panel.setViewportSize({width: 376, height: 544});
+for (const p of [page, panel]) {
+    p.on('pageerror', e => ok(false, `page error: ${e.message}`));
+    p.on('console', m => m.type() === 'error' && ok(false, `console: ${m.text()}`));
+}
+// Events reach both windows, as Tauri's do.
+const tell = (name, payload) => Promise.all([page, panel].map(p => p.evaluate(([n, payload]) => { window.fake?.listeners[n]?.({payload}); }, [name, payload])));
+await context.exposeFunction('bridge', (name, payload) => { tell(name, payload).catch(() => {}); });
 
 // The pretend Windows: a second monitor to the left puts the page's corner at -300, -60.
-await page.addInitScript(() => {
+await context.addInitScript(() => {
     const fake = window.fake = {
         pointer: {x: 300, y: 390, primary: false, secondary: false, presses: 0, meows: 0, shape: 32512, screen: {x: -300, y: -60, width: 1500, height: 900}},
         cursors: new Map(), sent: 0, restored: 0, asleep: false, reads: 0, quit: false, listeners: {}, menu: null, autostart: false,
@@ -71,6 +78,10 @@ await page.addInitScript(() => {
             fake.cursors.set(id, {w, h, pixels: message.slice(16)});
         },
         quit: () => { fake.quit = true; },
+        open_panel: () => { fake.opened = true; },
+        panel_ready: () => { fake.ready = true; },
+        hide_in_pictures: ({hidden}) => { fake.discreet = hidden; },
+        hide_panel: () => { fake.hidden = true; },
         'plugin:autostart|is_enabled': () => fake.autostart,
         'plugin:autostart|enable': () => { fake.autostart = true; },
         'plugin:autostart|disable': () => { fake.autostart = false; },
@@ -83,7 +94,7 @@ await page.addInitScript(() => {
                 await new Promise(done => setTimeout(done, delay));
             return commands[name](args);
         }},
-        event: {listen: async (name, f) => { fake.listeners[name] = f; }},
+        event: {listen: async (name, f) => { fake.listeners[name] = f; }, emit: async (name, payload) => { window.bridge(name, payload); }},
         menu: {Menu: {new: async options => ({...options, close: async () => {}})}},
         tray: {TrayIcon: {getById: async () => ({setMenu: async menu => { fake.menu = menu; }})}},
     };
@@ -115,6 +126,21 @@ const cursor = id => page.evaluate(id => {
 }, id);
 const set = changes => page.evaluate(c => window.fake.set(c), changes);
 const pick = text => page.evaluate(t => window.fake.item(t).action(), text);
+await panel.goto(`http://localhost:${server.address().port}/panel.html`);
+await panel.waitForFunction(() => window.fake.ready);
+const settle = () => sleep(150);
+// Choose something in the panel, with a real click.
+const more = async yes => { if (await panel.locator('#more').isVisible() !== yes) await panel.click(yes ? '#open-more' : '#back'); };
+const choose = async (key, id) => {
+    await more(!['coat', 'spirit'].includes(key));
+    await panel.click(`[data-key=${key}][data-id=${id}]`);
+    await settle();
+};
+const flip = async key => { await more(true); await panel.click(`[data-flip=${key}]`); await settle(); };
+const chosen = (key, id) => panel.evaluate(([k, i]) => document.querySelector(`[data-key=${k}][data-id=${i}]`).ariaChecked === 'true', [key, id]);
+const faded = selector => panel.evaluate(s => document.querySelector(s).inert, selector);
+const size = async px => { await more(false); await panel.locator('#range').fill(String(px)); await settle(); };
+const panelShot = name => out && panel.screenshot({path: join(out, `${name}.png`)});
 
 await sleep(400);
 let c = await cat();
@@ -164,10 +190,12 @@ await set({shape: 32512});
 await sleep(300);
 ok((await cat()).shown, '  and comes back');
 
-await pick('Shadow');
-await sleep(400);
+await panelShot('p1-midnight');
+await choose('coat', 'shadow');
+await sleep(300);
 await shot('5-shadow');
-ok((await page.evaluate(() => window.fake.item('Shadow').checked)), 'the menu switches the coat');
+await panelShot('p2-shadow');
+ok(await chosen('coat', 'shadow') && !await chosen('coat', 'midnight') && await panel.innerText('#title') === 'Shadow', 'the panel switches the coat');
 // How many bright pixels: the outline is the only thing about Shadow that has them.
 const bright = () => page.evaluate(() => {
     const c = document.getElementById('cat'), {data} = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -176,27 +204,29 @@ const bright = () => page.evaluate(() => {
         n += data[i + 3] > 200 && data[i] > 200 && data[i + 2] > 200;
     return n;
 });
-const outline = which => page.evaluate(i => window.fake.item({start: 'Outline'}).items[i].action(), which);
 ok(await bright() < 5, `  Shadow has no outline (${await bright()} bright pixels)`);
-await outline(1);
+await choose('outline', 'on');
 await sleep(300);
 ok(await bright() > 300, `  unless you want one (${await bright()})`);
-await outline(0);
-await pick('Giant');
+await choose('outline', 'match');
+await size(200);
 await sleep(300);
 ok((await cat()).css > 400, '  and the size');
-await pick('Normal');
-await pick('System');
+await size(84);
+await choose('pointer', 'system');
 await sleep(100);
 ok(await page.evaluate(() => window.fake.cursors.size === 1 && window.fake.cursors.has(32512)), '  "System" leaves all but the arrow alone');
-await pick('Paws');
-await pick('A dot instead of the arrow');
+await choose('pointer', 'paws');
+await panelShot('p3-more');
+await flip('discreet');
+ok(await page.evaluate(() => window.fake.discreet), '  "Hide from screen sharing"');
+await flip('discreet');
+await flip('keepPointer');
 await sleep(100);
-ok(await page.evaluate(() => window.fake.cursors.size === 0 && !window.fake.item({start: 'Colour of the dot'}).enabled), '  without the dot they are all given back, and its colour is greyed out');
-await pick('A dot instead of the arrow');
-await pick('Start with Windows');
-await sleep(100);
-ok(await page.evaluate(() => window.fake.autostart && window.fake.item('Start with Windows').checked), '  "Start with Windows"');
+ok(await page.evaluate(() => window.fake.cursors.size === 0) && await faded('[data-row=dot]'), '  without the dot they are all given back, and its colour is faded');
+await flip('keepPointer');
+await flip('autostart');
+ok(await page.evaluate(() => window.fake.autostart) && await panel.isChecked('[data-flip=autostart]'), '  "Start with Windows"');
 
 // The edge of a window at 750..1500, 390 on the desktop is 700..1200, 300 on the page.
 await set({shape: 32644});
@@ -213,14 +243,21 @@ c = await cat();
 ok(c.x < (1050 - 240 + 300) / 1.5 - 20, `pulls a window's edge with you (${Math.round((1050 - 240 + 300) / 1.5 - c.x)} px ahead)`);
 await set({primary: false, shape: 32512});
 await sleep(300);
-await pick('Sounds');
-await sleep(100);
+await more(false);
+await panel.click('#sounds');
+await sleep(200);
+ok(await panel.locator('#volume').isVisible(), 'the volume shows with the sounds');
+await panelShot('p7-sounds');
 ok(/^meow(-\d)?\.wav$/.test(await page.evaluate(() => window.fake.played[0])), 'sounds');
-await pick('Sounds');
+await panel.click('#sounds');
 const lucky = await page.evaluateHandle(() => { const {random} = Math; Math.random = () => 0.1; return random; });
 await set({x: 1000, y: 700, window: {x: 750, y: 390, width: 750, room: 300}});
-for (let i = 0; i < 90 && Math.abs((await cat()).y - 300) > 3; i++)
+// Washing its face may come first, so it gets more than one rest.
+for (let i = 0; i < 240 && Math.abs((await cat()).y - 300) > 3; i++) {
+    if (i % 90 === 89 && (await cat()).y > 480)
+        await set({x: 1000 + i / 9});
     await sleep(100);
+}
 await sleep(900);
 await shot('7-perch');
 c = await cat();
@@ -231,9 +268,12 @@ await sleep(1200);
 ok((await cat()).y > 380, '  and comes back when it closes');
 
 // The box: drawn behind and in front of the cat, on the screen, and gone at the end.
-for (const name of ['A mouse', 'Presents', 'Pushes a cup', 'Fights its tail', 'Midnight madness'])
-    await pick(name);
-ok(await page.evaluate(() => window.fake.item('A cardboard box').checked && !window.fake.item('A mouse').checked), 'surprises can be picked one by one');
+const ticked = () => panel.evaluate(() => [...document.querySelectorAll('.sticker')].filter(s => s.querySelector('input').checked).map(s => s.dataset.id).join());
+for (const id of ['mouse', 'present', 'cup', 'tail', 'midnight']) {
+    await panel.click(`.sticker[data-id=${id}] input`);
+    await settle();
+}
+ok(await ticked() === 'box', 'surprises can be picked one by one');
 await set({x: 900, y: 560});
 await pick('Surprise me');
 const props = () => page.evaluate(() => ['behind', 'front'].map(id => {
@@ -252,12 +292,64 @@ for (let i = 0; i < 200 && (await props()).some(Boolean); i++)
     await sleep(100);
 await sleep(1200);
 ok(!(await props()).some(Boolean) && (await cat()).shown, '  and it goes away again');
-await pick('Calm (no jokes and no surprises)');
-ok(await page.evaluate(() => !window.fake.item('Surprises').enabled && !window.fake.item('Funny clicks').enabled), 'a calm cat has them greyed out');
-await pick('Reset everything');
-await sleep(100);
-ok(await page.evaluate(() => window.fake.item('Midnight').checked && window.fake.item('A mouse').checked && window.fake.item('Surprises').enabled), 'everything can be reset');
-await pick('Shadow');
+await choose('spirit', 'calm');
+await panelShot('p4-calm');
+await panel.emulateMedia({colorScheme: 'dark'});
+await panelShot('p5-dark');
+await more(true);
+await panelShot('p6-dark-more');
+await more(false);
+await panel.emulateMedia({colorScheme: 'light'});
+ok(await faded('.sticker label') && !await faded('.sticker[data-id=box] button') && await faded('[data-row=funny]'), 'a calm cat makes none by itself, but shows them');
+await more(true);
+await panel.click('text=Reset everything');
+await settle();
+ok(await chosen('coat', 'midnight') && await chosen('spirit', 'playful') && (await ticked()).split(',').length === 6, 'everything can be reset');
+await choose('coat', 'shadow');
+
+// The panel at 500..876, 200..760 on the page: the cat sits on it, watches, and shows what you press.
+const seat = {x: 450, y: 240, width: 564, height: 840, room: 300};
+await tell('panel', seat);
+await set({x: 900, y: 600});
+await sleep(2600);
+await shot('9-panel');
+c = await cat();
+ok(Math.abs(c.y - 200) < 3 && Math.abs(c.x - 688) < 3, `sits on the open panel (${Math.round(c.x)}, ${Math.round(c.y)})`);
+for (let i = 0; i < 30; i++) {
+    await set({x: 700 + 300 * (i % 2), y: 500 + 5 * i});
+    await sleep(25);
+}
+await page.evaluate(() => window.fake.click());
+await sleep(500);
+c = await cat();
+ok(Math.abs(c.y - 200) < 3 && Math.abs(c.x - 688) < 3, '  and stays there while you use it');
+await panel.click('.sticker[data-id=mouse] button');
+let ran = 0;
+for (let i = 0; i < 60 && !ran; i++) {
+    await sleep(100);
+    ran = (await props())[1];
+    await set({x: 700 + 3 * i});
+}
+ok(ran > 100, `a sticker shows its surprise, although the mouse moves (${ran})`);
+for (let i = 0; i < 160 && (await props()).some(Boolean); i++)
+    await sleep(100);
+await sleep(2500);
+ok(Math.abs((await cat()).y - 200) < 3, '  and then it goes back up');
+await tell('panel', {...seat, room: 60});
+await sleep(2000);
+c = await cat();
+ok(c.x < 500 && Math.abs(c.y - 756) < 6 && await faded('.sticker[data-id=cup] button'), `without room above, it sits beside it (${Math.round(c.x)}, ${Math.round(c.y)})`);
+await tell('panel', null);
+await sleep(1800);
+c = await cat();
+const at = await page.evaluate(() => [(window.fake.pointer.x + 300) / 1.5, (window.fake.pointer.y + 60) / 1.5]);
+ok(Math.hypot(c.x - at[0], c.y - at[1]) < 130, 'comes back to the pointer when it closes');
+await panel.keyboard.press('Escape');
+await settle();
+ok(await panel.evaluate(() => ['home', 'more'].every(id => { const e = document.getElementById(id), was = e.hidden; e.hidden = false; const fits = e.scrollWidth <= e.clientWidth; e.hidden = was; return fits; })) && await panel.evaluate(() => { const e = document.getElementById('home'); return e.scrollHeight <= e.clientHeight; }), 'everything fits in the panel');
+ok(await panel.evaluate(() => window.fake.hidden), 'Escape closes the panel');
+await pick('Settings');
+ok(await page.evaluate(() => window.fake.opened), 'the menu opens it as well');
 
 await sleep(2600);
 await page.evaluate(() => { window.fake.reads = 0; });
@@ -271,13 +363,15 @@ await page.evaluate(() => { window.fake.reads = 0; });
 await set({x: 100});
 await sleep(300);
 ok(!(await cat()).shown && await page.evaluate(() => window.fake.cursors.size === 0 && window.fake.reads === 0), 'pausing hides it, restores the pointers and stops all work');
-await pick('Show the cat');
+await tell('hotkey');
 await sleep(300);
 ok((await cat()).shown, '  and it comes back');
 
 await page.reload();
 await page.waitForFunction(() => window.fake.menu);
-ok(await page.evaluate(() => window.fake.item('Shadow').checked), 'remembers the settings');
+await page.evaluate(() => window.bridge('panel-hello'));
+await settle();
+ok(await chosen('coat', 'shadow'), 'remembers the settings');
 await pick('Quit');
 ok(await page.evaluate(() => window.fake.quit), 'quits');
 

@@ -152,6 +152,12 @@ for (const {id} of SURPRISES) {
   ok(calm === 0 && playful >= 2 && playful <= 8 && crazy > 9 && crazy > playful, `in 18 minutes: ${calm} surprises when calm, ${playful} when playful, ${crazy} when crazy`);
   ok(count('crazy', []) === 0 && count('crazy', ['midnight']) === 0 && count('crazy', all, null) === 0 && count('crazy', all, AREA, 'text') === 0, '  none switched off, by day (midnight), in full screen or while you write'); }
 { const c = make(); c.b.setSurprises([], 'calm'); c.run(.5); let odd = 0; clicks(c, 16, .13, () => { odd = Math.max(odd, c.b.pose.both, c.b.pose.angry); }); ok(odd === 0, 'a calm cat makes no jokes'); }
+{ const home = {x: 600, y: 400, width: 376, flat: false}, wander = t => [900 + 500 * Math.sin(t * 3), 600 + 200 * Math.cos(t * 2)];
+  const c = make(); c.b.setArea(AREA); c.b.setSurprises(SURPRISES.map(s => s.id), 'calm'); c.run(1); c.b.setHome(home); c.run(3, wander);
+  let off = 0; c.run(4, t => { off = Math.max(off, Math.hypot(c.b.x - 788, c.b.y - 400)); return wander(t); }); ok(off < 4, `sits on the settings panel whatever the pointer does (${off.toFixed(1)} px off)`);
+  let good = 0; for (const {id} of SURPRISES) { c.b.surprise(id); let t = 0, kind = false; while (!c.b._surprises.playing && t++ < 100) c.run(.1, wander); kind = c.b._surprises.playing; t = 0; while (c.b._surprises.playing && t++ < 600) c.run(.1, wander); c.run(5, wander); if (kind && Math.hypot(c.b.x - 788, c.b.y - 400) < 4) good++; else print(`     ${id}: ${kind}, cat at ${c.b.x.toFixed()},${c.b.y.toFixed()}`); }
+  ok(good === 6, `  shows each surprise there, even a calm cat, and goes back up (${good} of 6)`);
+  c.b.setHome(null); c.run(4, () => [1400, 800]); ok(gap(c) < 1.6, '  and returns to the pointer when it closes'); }
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }

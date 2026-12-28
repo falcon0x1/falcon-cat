@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "panel",
+  "description": "What the settings panel may do",
+  "windows": [
+    "panel"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

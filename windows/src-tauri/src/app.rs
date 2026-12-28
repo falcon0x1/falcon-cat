@@ -1,10 +1,16 @@
-use std::sync::Arc;
+use std::{
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
 
+use serde::Serialize;
 use tauri::{
     ipc::{InvokeBody, Request},
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-    AppHandle, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
 use crate::{cursors, desktop};
@@ -50,6 +56,128 @@ fn restore_cursors() {
     cursors::restore();
 }
 
+// The settings panel, in the size panel.css is made for.
+const PANEL: LogicalSize<f64> = LogicalSize::new(376.0, 544.0);
+const PANEL_GAP: f64 = 12.0;
+
+/// When it closed last: a click on the icon closes an open panel before the icon hears of it.
+#[derive(Default)]
+struct PanelClosed(Mutex<Option<Instant>>);
+
+/// Where the panel is, in real pixels, for the cat to sit on.
+#[derive(Clone, Serialize)]
+struct Seat {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    room: i32,
+}
+
+fn browser_args() -> String {
+    // For test/inspect.mjs, which needs `--remote-debugging-port`.
+    let extra = std::env::var("FALCON_CAT_BROWSER_ARGS").unwrap_or_default();
+    format!("{BROWSER_ARGS} {extra}")
+}
+
+/// Next to the icon, on the screen it is on.
+fn place_panel(panel: &WebviewWindow) -> tauri::Result<Seat> {
+    let app = panel.app_handle();
+    let icon = match app.tray_by_id("main") {
+        Some(tray) => tray.rect()?.map(|rect| rect.position.to_physical::<f64>(1.0)),
+        None => None,
+    };
+    let mut monitor = None;
+    if let Some(at) = icon {
+        monitor = app.monitor_from_point(at.x, at.y)?;
+    }
+    let Some(monitor) = monitor.or(app.primary_monitor()?) else {
+        return Err(tauri::Error::WindowNotFound);
+    };
+    let (scale, free) = (monitor.scale_factor(), monitor.work_area());
+    let gap = (PANEL_GAP * scale) as i32;
+    let (left, top) = (free.position.x, free.position.y);
+    let (right, bottom) = (left + free.size.width as i32, top + free.size.height as i32);
+    let width = (PANEL.width * scale) as i32;
+    let height = ((PANEL.height * scale) as i32).min(bottom - top - 2 * gap);
+    let icon = icon.map_or((right, bottom), |at| (at.x as i32, at.y as i32));
+    let x = (icon.0 - width / 2).min(right - width - gap).max(left + gap);
+    let y = if icon.1 < (top + bottom) / 2 { top + gap } else { bottom - height - gap };
+    // Twice, because moving to a screen with another scale changes the size.
+    for _ in 0..2 {
+        panel.set_position(PhysicalPosition::new(x, y))?;
+        panel.set_size(tauri::PhysicalSize::new(width as u32, height as u32))?;
+    }
+    Ok(Seat { x, y, width: width as u32, height: height as u32, room: y - top })
+}
+
+/// Called by the page when it has something to show, and for a panel that is there already.
+fn show_panel(panel: &WebviewWindow) -> tauri::Result<()> {
+    let seat = place_panel(panel)?;
+    panel.show()?;
+    panel.set_focus()?;
+    panel.emit("panel", seat)
+}
+
+fn close_panel(app: &AppHandle) {
+    let Some(panel) = app.get_webview_window("panel") else { return };
+    if panel.is_visible().unwrap_or(false) {
+        *app.state::<PanelClosed>().0.lock().unwrap() = Some(Instant::now());
+        let _ = panel.hide();
+        let _ = app.emit("panel", None::<Seat>);
+    }
+}
+
+#[tauri::command]
+fn open_panel(app: AppHandle) {
+    // Windows are not to be made on the thread that handles events.
+    thread::spawn(move || {
+        let result = match app.get_webview_window("panel") {
+            Some(panel) => show_panel(&panel),
+            None => WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App("panel.html".into()))
+                .title("Falcon Cat settings")
+                .inner_size(PANEL.width, PANEL.height)
+                .decorations(false)
+                .resizable(false)
+                .skip_taskbar(true)
+                .visible(false)
+                .additional_browser_args(&browser_args())
+                .build()
+                .map(|panel| {
+                    let app = app.clone();
+                    panel.on_window_event(move |event| match event {
+                        WindowEvent::Focused(false) => close_panel(&app),
+                        WindowEvent::CloseRequested { api, .. } => {
+                            api.prevent_close();
+                            close_panel(&app);
+                        }
+                        _ => {}
+                    });
+                }),
+        };
+        if let Err(error) = result {
+            eprintln!("no panel: {error}");
+        }
+    });
+}
+
+#[tauri::command]
+fn panel_ready(window: WebviewWindow) -> Result<(), String> {
+    show_panel(&window).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn hide_panel(app: AppHandle) {
+    close_panel(&app);
+}
+
+#[tauri::command]
+fn hide_in_pictures(app: AppHandle, hidden: bool) -> Result<(), String> {
+    let cat = app.get_webview_window("cat").ok_or("no cat")?;
+    let handle = cat.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    desktop::hide_in_pictures(handle, hidden).then_some(()).ok_or_else(|| "Windows refused".into())
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
@@ -62,25 +190,39 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(mouse.clone())
+        .manage(PanelClosed::default())
         .invoke_handler(tauri::generate_handler![
             read_pointer,
             sleep,
             desktop_origin,
             set_cursor,
             restore_cursors,
+            open_panel,
+            panel_ready,
+            hide_panel,
+            hide_in_pictures,
             quit
         ])
         .setup(move |app| {
             cursors::restore();
             cursors::start_guard();
 
-            // The page replaces this menu with the full one.
+            // The page replaces this menu. It opens with the right button; the left one opens the panel.
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().expect("the bundle has an icon").clone())
                 .tooltip("Falcon Cat")
                 .menu(&Menu::with_items(app, &[&quit])?)
-                .show_menu_on_left_click(true)
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        let app = tray.app_handle();
+                        let closed = *app.state::<PanelClosed>().0.lock().unwrap();
+                        if closed.is_none_or(|at| at.elapsed() > Duration::from_millis(400)) {
+                            open_panel(app.clone());
+                        }
+                    }
+                })
                 .on_menu_event(|app, event| {
                     if event.id() == "quit" {
                         app.exit(0);
@@ -88,8 +230,6 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // For test/inspect.mjs, which needs `--remote-debugging-port`.
-            let extra = std::env::var("FALCON_CAT_BROWSER_ARGS").unwrap_or_default();
             let window = WebviewWindowBuilder::new(app, "cat", WebviewUrl::default())
                 .title("Falcon Cat")
                 .transparent(true)
@@ -101,11 +241,12 @@ pub fn run() {
                 .focused(false)
                 .focusable(false)
                 .visible(false)
-                .additional_browser_args(&format!("{BROWSER_ARGS} {extra}"))
+                .additional_browser_args(&browser_args())
                 .build()?;
             window.set_ignore_cursor_events(true)?;
             let handle = window.hwnd()?.0 as isize;
             desktop::prepare(handle);
+            desktop::listen_for_hotkey(app.handle().clone());
             desktop::watch(app.handle().clone(), mouse, handle);
             Ok(())
         })

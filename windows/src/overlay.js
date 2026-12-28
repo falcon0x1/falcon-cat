@@ -31,6 +31,7 @@ export class Overlay {
         this._lastStep = 0;
         this._latest = null;
         this._shown = false;
+        this._panel = null;
         this._brain = new CatBrain({size: settings.size, onSound});
         this.configure(settings);
     }
@@ -48,11 +49,12 @@ export class Overlay {
         this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.setSize(settings.size);
         this._resize();
+        this._settle();
     }
 
-    /** Play a surprise as soon as the pointer rests. */
-    surprise() {
-        this._brain.surprise();
+    /** Play a surprise as soon as the pointer rests: a kind from surprises.js, or any. */
+    surprise(kind) {
+        this._brain.surprise(kind);
         this.wake();
     }
 
@@ -60,6 +62,36 @@ export class Overlay {
     setOrigin(x, y) {
         this._origin = [x, y];
         this._resize();
+        this._settle();
+    }
+
+    /**
+     * The settings panel, while it is open: the cat sits on it.
+     *
+     * @param {{x: number, y: number, width: number, height: number, room: number}|null} panel - in real pixels;
+     *     `room` is how much of the screen is above it
+     */
+    setPanel(panel) {
+        this._panel = panel;
+        this._settle();
+        this.wake();
+    }
+
+    /** Is there room for it on top of the panel? If not, it sits beside it. */
+    get high() {
+        return !this._panel || this._panel.room >= this._settings.size * 1.1 * this._scale;
+    }
+
+    _settle() {
+        if (!this._panel) {
+            this._brain.setHome(null);
+            return;
+        }
+        const [ox, oy] = this._origin, scale = this._scale, {size} = this._settings;
+        const x = (this._panel.x - ox) / scale, y = (this._panel.y - oy) / scale;
+        this._brain.setHome(this.high
+            ? {x, y, width: this._panel.width / scale, flat: false}
+            : {x: x - size * 0.75, y: y + this._panel.height / scale - 4, width: 0, flat: true});
     }
 
     _resize() {

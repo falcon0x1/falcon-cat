@@ -1,17 +1,13 @@
-// Falcon Cat for Windows: settings, tray menu and sounds.
-import {COATS, EYES, OUTLINES} from './cat/coats.js';
-import {DOTS} from './cat/dot.js';
-import {POINTERS} from './cat/pointers.js';
+// Falcon Cat for Windows: settings, tray menu and sounds. What you see of the settings is panel.js.
 import {soundFile} from './cat/sounds.js';
-import {SPIRITS, SURPRISES} from './cat/surprises.js';
+import {SURPRISES} from './cat/surprises.js';
 import {Overlay} from './overlay.js';
 
-const {core: {invoke}, event: {listen}, menu: {Menu}, tray: {TrayIcon}} = window.__TAURI__;
+const {core: {invoke}, event: {listen, emit}, menu: {Menu}, tray: {TrayIcon}} = window.__TAURI__;
 
-const SIZES = [['Tiny', 48], ['Small', 64], ['Normal', 84], ['Big', 110], ['Huge', 150], ['Giant', 200]];
 const DEFAULTS = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
-    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, keepPointer: false, sounds: false,
+    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, keepPointer: false, sounds: false, volume: 60, discreet: false,
 };
 
 const load = () => {
@@ -29,6 +25,7 @@ function play(name) {
         return;
     const file = soundFile(name);
     sounds[file] ??= new Audio(`sounds/${file}.wav`);
+    sounds[file].volume = settings.volume / 100;
     sounds[file].currentTime = 0;
     sounds[file].play().catch(console.error);
 }
@@ -78,66 +75,39 @@ const overlay = new Overlay(['behind', 'cat', 'front'].map(id => document.getEle
 }, settings, play);
 
 function change(changes) {
+    const old = settings;
     settings = {...settings, ...changes};
     localStorage.setItem('settings', JSON.stringify(settings));
     overlay.configure(settings);
-    showMenu().catch(console.error);
+    if (settings.discreet !== old.discreet)
+        invoke('hide_in_pictures', {hidden: settings.discreet}).catch(console.error);
+    if (settings.sounds && !old.sounds)
+        play('meow');
+    tell();
+    if (settings.paused !== old.paused || !settings.surprises.length !== !old.surprises.length)
+        showMenu().catch(console.error);
 }
 
-const line = {item: 'Separator'};
-const toggle = (text, key, {enabled = true, inverted = false, after = () => {}} = {}) => ({
-    text, enabled, checked: settings[key] !== inverted, action: () => {
-        change({[key]: !settings[key]});
-        after();
-    },
-});
-const choice = (label, key, options, enabled = true) => ({
-    text: `${label}: ${options.find(([, id]) => id === settings[key])?.[0] ?? settings[key]}`, enabled,
-    items: options.map(([text, id]) => ({text, checked: id === settings[key], action: () => change({[key]: id})})),
-});
-const named = list => list.map(({name, id}) => [name, id]);
-const surprise = ({id, name}) => {
-    const {surprises} = settings, on = surprises.includes(id);
-    return {text: name, checked: on, action: () => change({surprises: on ? surprises.filter(s => s !== id) : [...surprises, id]})};
-};
+// Everything the panel shows.
+let autostart = false;
+const tell = () => emit('settings', {...settings, autostart, high: overlay.high});
 
+async function setAutostart(on) {
+    await invoke(`plugin:autostart|${on ? 'enable' : 'disable'}`).catch(console.error);
+    autostart = await invoke('plugin:autostart|is_enabled').catch(() => false);
+    tell();
+}
+
+// The right button's menu: only what you would not open the panel for.
 let menu = null;
 async function showMenu() {
-    const autostart = await invoke('plugin:autostart|is_enabled').catch(() => false);
-    // What cannot do anything right now is greyed out.
-    const on = !settings.paused, lively = settings.spirit !== 'calm';
+    const on = !settings.paused;
     const next = await Menu.new({
         items: [
-            toggle('Show the cat', 'paused', {inverted: true}),
-            line,
-            choice('Cat', 'coat', named(COATS), on),
-            choice('Mood', 'spirit', SPIRITS.map(({name, id, about}) => [`${name} (${about[0].toLowerCase()}${about.slice(1)})`, id]), on),
-            choice('Size', 'size', SIZES, on),
-            toggle('Sounds', 'sounds', {enabled: on, after: () => play('meow')}),
-            line,
+            {text: 'Show the cat', checked: on, action: () => change({paused: !settings.paused})},
             {text: 'Surprise me', enabled: on && settings.surprises.length > 0, action: () => overlay.surprise()},
-            {
-                text: 'Settings', items: [
-                    choice('Eyes', 'eyes', named(EYES)),
-                    choice('Outline', 'outline', named(OUTLINES)),
-                    line,
-                    toggle('A dot instead of the arrow', 'keepPointer', {inverted: true}),
-                    choice('Colour of the dot', 'dot', named(DOTS), !settings.keepPointer),
-                    choice('Resize, link and text', 'pointer', named(POINTERS), !settings.keepPointer),
-                    line,
-                    toggle('Funny clicks', 'funny', {enabled: lively}),
-                    toggle('Sits on windows', 'climbs'),
-                    {text: 'Surprises', enabled: lively, items: SURPRISES.map(surprise)},
-                    line,
-                    {
-                        text: 'Start with Windows', checked: autostart, action: async () => {
-                            await invoke(`plugin:autostart|${autostart ? 'disable' : 'enable'}`).catch(console.error);
-                            await showMenu();
-                        },
-                    },
-                    {text: 'Reset everything', action: () => change({...DEFAULTS, paused: settings.paused})},
-                ],
-            },
+            {text: 'Settings', action: () => invoke('open_panel')},
+            {item: 'Separator'},
             {text: 'Quit', action: () => invoke('quit')},
         ],
     });
@@ -149,5 +119,25 @@ async function showMenu() {
 
 await listen('wake', () => overlay.wake());
 await listen('desktop', ({payload: [x, y]}) => overlay.setOrigin(x, y));
+await listen('panel', ({payload}) => {
+    overlay.setPanel(payload);
+    tell();
+});
+await listen('panel-hello', async () => {
+    autostart = await invoke('plugin:autostart|is_enabled').catch(() => false);
+    tell();
+});
+await listen('panel-change', ({payload: {autostart: start, ...changes}}) => {
+    if (start !== undefined)
+        setAutostart(start);
+    if (Object.keys(changes).length)
+        change(changes);
+});
+await listen('panel-surprise', ({payload}) => overlay.surprise(payload));
+await listen('panel-meow', () => play('meow'));
+await listen('hotkey', () => change({paused: !settings.paused}));
+await listen('panel-reset', () => change({...DEFAULTS, paused: settings.paused}));
 overlay.setOrigin(...await invoke('desktop_origin'));
+if (settings.discreet)
+    invoke('hide_in_pictures', {hidden: true}).catch(console.error);
 await showMenu();

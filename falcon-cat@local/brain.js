@@ -76,6 +76,7 @@ export class CatBrain {
         this._lithe = false;
         this._climbs = true;
         this._window = null;
+        this._home = this._watch = null;
         this._random = random;
         this._surprises = new Surprises(this, random);
         this.setSize(size);
@@ -198,7 +199,27 @@ export class CatBrain {
      * @param {{x: number, y: number, width: number}|null} window - its top edge
      */
     setWindow(window) {
-        this._window = window;
+        if (!this._home)
+            this._window = window;
+    }
+
+    /**
+     * A place to go and sit whatever the pointer does, which it only follows with its eyes: on top of the
+     * settings panel, or (`flat`) on the ground next to it. null = back to the pointer.
+     *
+     * @param {{x: number, y: number, width: number, flat: boolean}|null} home - x is where it starts, as for setWindow()
+     */
+    setHome(home) {
+        if (!home === !this._home && (!home || home.x === this._home.x && home.y === this._home.y && home.flat === this._home.flat))
+            return;
+        this.release();
+        if (this._perch?.up && this._home?.flat !== home?.flat) {
+            this._hop = 0.001;
+            this._perch = null;
+        }
+        this._home = home;
+        this._window = home && !home.flat ? home : null;
+        this._watch = null;
     }
 
     /**
@@ -212,9 +233,13 @@ export class CatBrain {
         this._calm = spirit === 'calm';
     }
 
-    /** Play one of them now. */
-    surprise() {
-        this._surprises.ask();
+    /**
+     * Play one of them now.
+     *
+     * @param {string|null} kind - an id from SURPRISES, or null for any it may do
+     */
+    surprise(kind = null) {
+        this._surprises.ask(kind);
     }
 
     /**
@@ -290,6 +315,8 @@ export class CatBrain {
     }
 
     press() {
+        if (this._home)
+            return;
         if (!this._surprises.stubborn)
             this._surprises.stop();
         this._held = true;
@@ -364,6 +391,8 @@ export class CatBrain {
     }
 
     meow() {
+        if (this._home)
+            return;
         this._surprises.stop();
         this._disturb();
         if (this._meow)
@@ -399,9 +428,17 @@ export class CatBrain {
         // After a stall (or a dormant spell) carry on from where we were.
         dt = clamp(dt, 0.001, 0.05);
         this._t += dt;
+        if (this._home) {
+            // To the rest of it, the pointer lies still in front of the place where it sits.
+            if (this._watch && Math.hypot(px - this._watch.x, py - this._watch.y) > 1)
+                this._still = Math.min(this._still, 3);
+            this._watch = {x: px, y: py};
+            px = this._home.x + this._home.width / 2;
+            py = this._home.y + 60 * this._k;
+        }
         this._sensePointer(dt, px, py);
         if (this._surprises.playing) {
-            if (!this._surprises.stubborn && this._surprises.strayed > 40 * this._k)
+            if (!this._home && !this._surprises.stubborn && this._surprises.strayed > 40 * this._k)
                 this._surprises.stop();
             else
                 this._still = Math.min(this._still, 3); // it will not fall asleep over it
@@ -593,7 +630,16 @@ export class CatBrain {
 
     // Up on the window, once the dot has been still for a while; back as soon as it is not.
     _findPerch() {
-        const k = this._k, window = this._climbs ? this._window : null;
+        const k = this._k, home = this._home;
+        if (home) {
+            if (this._surprises.playing && !this._perch)
+                return;
+            this._perch ??= {up: false, speed: 1000, flat: home.flat};
+            this._perch.x = home.x + home.width / 2;
+            this._perch.y = home.y;
+            return;
+        }
+        const window = this._climbs ? this._window : null;
         if (this._still < 0.05) {
             if (this._perch?.up)
                 this._hop = 0.001;
@@ -685,7 +731,7 @@ export class CatBrain {
             (this._silly ? 0 : 1) * (this._stretch && gap < 2 ? 0 : 1);
         let vx = 0, vy = 0;
         if (this._walking && left > 0) {
-            const v = Math.min(this._perch ? PERCH_SPEED_U * k : this._errand ? this._errand.speed * k : MAX_SPEED, left * FOLLOW_RATE) * free;
+            const v = Math.min(this._perch ? (this._perch.speed ?? PERCH_SPEED_U) * k : this._errand ? this._errand.speed * k : MAX_SPEED, left * FOLLOW_RATE) * free;
             vx = ex / left * v;
             vy = ey / left * v;
         }
@@ -770,7 +816,7 @@ export class CatBrain {
 
     _turn(dt) {
         const speedU = Math.hypot(this._vx, this._vy / GROUND) / this._k;
-        const {x: gx, y: gy} = this._gaze ?? {x: this._px, y: this._py};
+        const {x: gx, y: gy} = this._gaze ?? this._watch ?? {x: this._px, y: this._py};
         const dx = gx - this.x, dy = (gy - this.y) / GROUND;
         const look = Math.atan2(dy, dx);
         let want = look;
@@ -1029,7 +1075,7 @@ export class CatBrain {
         const loaf = this._nap > 0 || sit && this._sit === 1 && this._still > LOAF_AFTER && !this._groom && !this._held;
         this._loaf = toward(this._loaf, loaf ? 1 : 0, dt * (loaf ? 1.6 : 6));
         this._sit = toward(this._sit, sit || this._nap > 0.3 ? 1 : 0, dt * (sit ? 2.4 : 6.5));
-        this._dangle = toward(this._dangle, this._perch?.up && this._sit > 0.5 ? 1 : 0, dt * (this._perch ? 2.5 : 7));
+        this._dangle = toward(this._dangle, this._perch?.up && !this._perch.flat && this._sit > 0.5 ? 1 : 0, dt * (this._perch ? 2.5 : 7));
         const before = this._nap;
         if (!nap || this._sit === 1)
             this._nap = toward(this._nap, nap ? 1 : 0, dt * (nap ? 0.85 : 6));

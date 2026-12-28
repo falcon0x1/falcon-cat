@@ -12,6 +12,7 @@ public static class Win {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern IntPtr LoadCursorW(IntPtr module, IntPtr id);
     [DllImport("user32.dll")] public static extern bool GetIconInfo(IntPtr icon, out Icon info);
@@ -189,6 +190,34 @@ try {
         $script:report += "     the page says: $(node "$PSScriptRoot/inspect.mjs" 2>&1)"
         $c = Shot '5-inspect'
         $script:report += "     on the screen then: $((Changed $empty $c 700 450 160).n) near, $((Changed $empty $c ($screen.Width - 200) 200 100).n) far"
+        # The settings panel: opens, has the cat on it, does what a real click says, and goes away again.
+        $seat = "$(node "$PSScriptRoot/inspect.mjs" panel 2>&1)"
+        $script:report += "     the panel: $seat"
+        (Shot '7-panel').Dispose()
+        $p = $seat | ConvertFrom-Json
+        $w = [Win]::FindWindowW([NullString]::Value, 'Falcon Cat settings')
+        $r = [Win+Rect]::new(); [Win]::GetWindowRect($w, [ref]$r) | Out-Null
+        Check ([Win]::IsWindowVisible($w) -and $r.L -ge 0 -and $r.R -le $screen.Right -and $r.B -le $screen.Bottom) "opens the settings panel ($($r.L),$($r.T) - $($r.R),$($r.B))"
+        $name, $cx, $cy = "$(node "$PSScriptRoot/inspect.mjs" title 2>&1)".Split(' ')
+        [Win]::SetCursorPos($p.x + [int]$cx, $p.y + [int]$cy) | Out-Null
+        Start-Sleep -Milliseconds 500
+        [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 2
+        $now = "$(node "$PSScriptRoot/inspect.mjs" title 2>&1)".Split(' ')[0]
+        (Shot '8-panel-click').Dispose()
+        Check ($now -eq 'Marmalade') "a click in it chooses another cat ($name -> $now)"
+        [Win]::SetCursorPos(60, 400) | Out-Null
+        [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 2
+        Check (-not [Win]::IsWindowVisible($w)) "and a click elsewhere closes it"
+
+        # Ctrl+Alt+K hides it and brings it back.
+        $key = { foreach ($k in 17, 18, 75) { [Win]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }; foreach ($k in 75, 18, 17) { [Win]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }; Start-Sleep 2 }
+        & $key
+        $off = [Win]::Hotspot(32512) -eq $normal
+        & $key
+        Check ($off -and [Win]::Hotspot(32512) -ne $normal) "Ctrl+Alt+K hides the cat and brings it back"
+
         # A surprise, which needs to know where the screen is free. The mouse has to rest, but not for long.
         $said = Join-Path $out 'box.txt'
         $asks = Start-Process node -PassThru -NoNewWindow -RedirectStandardOutput $said -ArgumentList "`"$PSScriptRoot/inspect.mjs`"", 'box'

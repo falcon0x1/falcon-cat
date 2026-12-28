@@ -17,10 +17,13 @@ use windows_sys::{
         },
         System::Threading::GetCurrentProcessId,
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON},
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+            },
             WindowsAndMessaging::{
-                GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
-                GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetPropW, SetWindowLongPtrW,
+                GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
+                GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetPropW, SetWindowDisplayAffinity,
+                SetWindowLongPtrW, MSG, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_HOTKEY,
                 SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON,
                 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_SHOWWINDOW,
                 WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -118,6 +121,27 @@ pub fn prepare(window: isize) {
         SetWindowLongPtrW(window, GWL_EXSTYLE, style);
         SetPropW(window, w!("NonRudeHWND"), 1 as _);
     }
+}
+
+/// Leave the cat out of screenshots, recordings and shared screens. Needs Windows 10 2004.
+pub fn hide_in_pictures(window: isize, hidden: bool) -> bool {
+    let affinity = if hidden { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    unsafe { SetWindowDisplayAffinity(window as *mut _, affinity) != 0 }
+}
+
+/// Ctrl+Alt+K shows or hides the cat. (Alt+Shift would change the keyboard's language.)
+pub fn listen_for_hotkey(app: AppHandle) {
+    thread::spawn(move || unsafe {
+        if RegisterHotKey(std::ptr::null_mut(), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, u32::from(b'K')) == 0 {
+            return; // another program has it
+        }
+        let mut message: MSG = std::mem::zeroed();
+        while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
+            if message.message == WM_HOTKEY {
+                let _ = app.emit("hotkey", ());
+            }
+        }
+    });
 }
 
 /// Cover the desktop, above everything else.

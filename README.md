@@ -86,8 +86,9 @@ screen, while the screen magnifier is on, and in pictures taken with the screens
 ## Windows
 
 The same cat for Windows 10 and 11, in `windows/`. It is a first trial version. The cat icon sits in the
-notification area by the clock (perhaps behind the little `^`), with the same menu. **Settings** is part of the menu
-there, and has **Start with Windows** too.
+notification area by the clock (perhaps behind the little `^`). Click it and a small panel opens, with everything to
+choose as pictures. The cat comes and sits on top of it, so you see at once what you are choosing. The right mouse
+button has a short menu: show the cat, surprise me, settings, quit.
 
 **[Download the installer](https://github.com/falcon0x1/falcon-cat/releases/latest)**, open it, then start Falcon Cat
 from the Start menu.
@@ -97,10 +98,10 @@ Windows warns about an unknown publisher the first time, because the installer i
 
 What is different from GNOME:
 
-- Sizes are picked from a list instead of a slider.
 - The cat cannot sit on top of some full-screen games, the Start menu or permission prompts.
 - It does not see clicks on programs that run as administrator.
-- It shows up in screenshots.
+- It shows up in screenshots, unless you choose **Hide from screen sharing** under **More settings**.
+- **Ctrl + Alt + K** shows or hides it from anywhere.
 
 To build it on Windows you need Node and Rust: `npm install` and `npm run build` in `windows/`. On Linux,
 with mingw-w64 and nsis, `npm run build-from-linux` makes the same installer. Every push also builds one, under
@@ -126,5 +127,5 @@ pointer comes back by itself.
 - `gjs -m tools/render.js falcon-cat@local/rig.js <folder>` then `tools/check.py <folder>` renders
   every pose and checks the drawing.
 - `scene.js` and all the drawing files are shared with Windows. There, `windows/src/cairo.js` draws them on a
-  web page, `windows/src-tauri` is the window, the mouse and the system pointers, and
+  web page, `windows/src/panel.js` is the settings panel, `windows/src-tauri` is the window, the mouse and the system pointers, and
   `node windows/test/run.mjs` tries the page with a pretend Windows (needs Playwright).

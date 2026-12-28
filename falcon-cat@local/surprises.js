@@ -70,9 +70,11 @@ export class Surprises {
         this._area = area;
     }
 
-    /** One right away, whatever the mood. */
-    ask() {
-        this._asked = true;
+    /** One right away, whatever the mood: this kind, or any. */
+    ask(kind = null) {
+        if (this.playing)
+            this.stop();
+        this._asked = kind ?? 'any';
     }
 
     get playing() {
@@ -129,11 +131,13 @@ export class Surprises {
         if (!this._area || this.prop || !(this._asked || this._due < 0))
             return;
         const b = this._b;
+        if (b._home && !this._asked || this._asked === 'cup' && b._home && !b._home.flat && !b._perch?.up)
+            return;
         // Not while you type or wait for something, and never in the middle of something else.
         const free = b._still > (this._asked ? 0.7 : STILL_FOR) && (this._asked || b._still < STILL_ENOUGH && b._mood !== 'text' && b._mood !== 'busy');
-        if (!free || b._held || b._walking || b._silly || b._swat || b._petLeft || b._hop || b._jump || b._tired)
+        if (!free || b._held || b._walking && !b._home || b._silly || b._swat || b._petLeft || b._hop || b._jump || b._tired)
             return;
-        const kind = this._choose();
+        const kind = SURPRISES.some(s => s.id === this._asked) && (this._asked !== 'cup' || b._perch?.up && b._window) ? this._asked : this._choose();
         this._asked = null;
         if (!kind) {
             this._wait();
@@ -178,7 +182,8 @@ export class Surprises {
     /** How far the pointer is from where it was when this began, in pixels. */
     get strayed() {
         const b = this._b;
-        return Math.hypot(b._px - this._from[0], b._py - this._from[1]);
+        const {x, y} = b._watch ?? {x: b._px, y: b._py};
+        return Math.hypot(x - this._from[0], y - this._from[1]);
     }
 
     put(kind, x, y, more = {}) {
@@ -327,7 +332,7 @@ function* present(s, b, k, area) {
     });
     b._onSound('chirp');
     b._say('mrrp?');
-    s._from = [b._px, b._py];
+    s._from = b._watch ? [b._watch.x, b._watch.y] : [b._px, b._py];
     s._stubborn = true;
     let thanked = false;
     for (let t = 0; t < THANKS_WAIT && !thanked; t += yield)
