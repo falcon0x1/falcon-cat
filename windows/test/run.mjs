@@ -71,7 +71,13 @@ await page.addInitScript(() => {
         'plugin:autostart|disable': () => { fake.autostart = false; },
     };
     window.__TAURI__ = {
-        core: {invoke: async (name, args) => commands[name](args)},
+        core: {invoke: async (name, args) => {
+            // Messages may overtake each other on the way, as they do on the real thing.
+            const delay = {restore_cursors: 40, set_cursor: Math.random() * 8}[name];
+            if (delay)
+                await new Promise(done => setTimeout(done, delay));
+            return commands[name](args);
+        }},
         event: {listen: async (name, f) => { fake.listeners[name] = f; }},
         menu: {Menu: {new: async options => ({...options, close: async () => {}})}},
         tray: {TrayIcon: {getById: async () => ({setMenu: async menu => { fake.menu = menu; }})}},

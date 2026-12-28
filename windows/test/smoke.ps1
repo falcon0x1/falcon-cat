@@ -139,6 +139,18 @@ try {
     Check ([Win]::Hotspot(32512) -eq $normal) "after a crash the normal pointer comes back"
     Check ((Cats).Count -eq 0) "and nothing keeps running ($((Cats).Count))"
 
+    # The dot has to be there every time, not just most times.
+    $dots = 0
+    foreach ($try in 1..6) {
+        $again = Start-Process $app -PassThru
+        for ($i = 0; $i -lt 40 -and [Win]::Hotspot(32512) -eq $normal; $i++) { Start-Sleep -Milliseconds 250 }
+        Start-Sleep 1
+        if ([Win]::Hotspot(32512) -ne $normal) { $dots++ }
+        Stop-Process -Id $again.Id -Force
+        Start-Sleep 2
+    }
+    Check ($dots -eq 6) "the dot is there on every start ($dots of 6)"
+
     if ($script:failed) {
         $env:FALCON_CAT_BROWSER_ARGS = '--remote-debugging-port=9222'
         $again = Start-Process $app -PassThru

@@ -30,18 +30,47 @@ function play(name) {
     sounds[name].play().catch(console.error);
 }
 
+// Messages to Windows can overtake each other, and a late "restore" would wipe out the new
+// pointers. So they go one at a time; of each pointer only the newest picture matters.
+const pictures = new Map();
+let restoring = false, sending = false;
+
+async function send() {
+    if (sending)
+        return;
+    sending = true;
+    while (restoring || pictures.size) {
+        if (restoring) {
+            restoring = false;
+            await invoke('restore_cursors').catch(console.error);
+        } else {
+            const [id, picture] = pictures.entries().next().value;
+            pictures.delete(id);
+            await invoke('set_cursor', picture).catch(console.error);
+        }
+    }
+    sending = false;
+}
+
+function restoreCursors() {
+    pictures.clear();
+    restoring = true;
+    send();
+}
+
 // Pictures go over as plain bytes: four numbers, then the pixels.
 function setCursor(id, size, hotspot, pixels) {
     const message = new Uint8Array(16 + pixels.length);
     new Uint32Array(message.buffer, 0, 4).set([id, size, size, hotspot]);
     message.set(pixels, 16);
-    invoke('set_cursor', message).catch(console.error);
+    pictures.set(id, message);
+    send();
 }
 
 const overlay = new Overlay(document.getElementById('cat'), {
     readPointer: () => invoke('read_pointer'),
     sleep: () => invoke('sleep').catch(console.error),
-    restoreCursors: () => invoke('restore_cursors').catch(console.error),
+    restoreCursors,
     setCursor,
 }, settings, play);
 
