@@ -488,6 +488,11 @@ function* box(s, b, k, area) {
         if (p.strike) {
             const before = p.strike;
             p.strike += dt / 0.42;
+            // It keeps its eye on you until it lands.
+            if (before < 0.26) {
+                p.reach = Math.min(1, far / (100 * k));
+                p.pawAngle = Math.atan2(dy, dx);
+            }
             if (before < 0.26 && p.strike >= 0.26) {
                 p.v.tilt += Math.sign(dx) * 1.1;
                 p.v.slide += Math.sign(dx) * 30;
