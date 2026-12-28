@@ -9,7 +9,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
 const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], loaf: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
-    reach: [0, 1], sneak: [0, 1], prance: [0, 1], weary: [0, 1], trot: [0, 1], bound: [0, 1], wild: [0, 1], skid: [0, 1], both: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
+    reach: [0, 1], sneak: [0, 1], prance: [0, 1], weary: [0, 1], trot: [0, 1], bound: [0, 1], wild: [0, 1], skid: [0, 1], both: [0, 1], tug: [0, 1], dangle: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
 function make(size = SIZE) {
@@ -105,11 +105,28 @@ const clicks = (c, n, gap, each = () => {}) => { for (let i = 0; i < n; i++) { c
 { const seen = new Set(), c = make(); let x = 800; for (let i = 0; i < 24; i++) { c.run(1.2); const dir = i % 2 ? -1 : 1; let top = {}; c.run(.8, () => { x += 25 * dir; for (const g of ['bound', 'wild']) if (c.b.pose.run > .5) top[g] = Math.max(top[g] ?? 0, c.b.pose[g]); return [x, 500]; }); seen.add(top.wild > .8 ? 'wild' : top.bound > .8 ? 'bound' : 'gallop'); } ok(seen.size === 3, `runs in different ways (${[...seen].join(', ')})`); }
 { const c = make(); c.run(.5); let ends = []; for (let i = 0; i < 4; i++) { let hop = 0, skid = 0; const from = c.dot()[0], to = i % 2 ? 800 : 2200; c.run(1.5, t => { hop = Math.max(hop, c.b.pose.hop); skid = Math.max(skid, c.b.pose.skid); return [from + (to - from) * Math.min(1, t * 2.9), 500]; }); ends.push(hop > .8 ? 'leap' : skid > .8 ? 'skid' : '-'); c.run(1); } ok(ends.join() === 'leap,skid,leap,skid', `ends its runs in turn (${ends})`); }
 { const c = make(); c.run(.5); let wild = 0; c.run(4, t => { wild = Math.max(wild, c.b.pose.wild); return [1500 + 1200 * Math.cos(t * 1.5), 1000 + 700 * Math.sin(t * 1.5)]; }); ok(wild > .9, 'goes wild on a long chase'); }
+// Resizing: it holds on to the dot and pulls from the side it is going to.
+for (const [name, angle, dx, dy] of [['right', 0, 1, 0], ['left', 0, -1, 0], ['down', Math.PI / 2, 0, 1], ['up', Math.PI / 2, 0, -1], ['a corner', Math.PI / 4, 1, 1]]) {
+  const c = make(); c.run(.5); c.b.setMood('resize', angle); c.run(.5); c.b.press(); c.run(.4); const tug = c.b.pose.tug; let [x, y] = c.dot(), off = 0, back = 0;
+  c.run(1.6, t => { if (t > .8) { off = Math.max(off, Math.hypot(c.b.x - x, (c.b.y - y) / .55) / k); back = Math.max(back, c.b.pose.moving); } return [x += 4 * dx, y += 4 * dy]; });
+  const ahead = (c.b.x - x) * dx + (c.b.y - y) * dy;
+  ok(tug === 1 && off < 75 && ahead > 0 && back > .9, `pulls a window ${name} with you (${off.toFixed(0)} units from the dot, ${ahead.toFixed(0)} px ahead)`);
+  c.b.release(); c.run(1.5); ok(c.b.pose.tug === 0 && gap(c) < 1.4, '  and lets go'); }
+{ const c = make(); c.run(.5); c.b.setMood('resize', 0); c.run(.5); c.b.press(); let x = 800, face = 1, sides = new Set(); for (const d of [1, -1, 1]) { c.run(1.2, () => { face = Math.min(face, Math.sin(c.b.pose.yaw)); return [x += 5 * d, 500]; }); sides.add(Math.sign(c.b.x - x) === d); }
+  ok(sides.size === 1 && sides.has(true), '  jumps to the other side when you turn round'); ok(face > -.3, `    with its face to you (${face.toFixed(2)})`); }
+{ const c = make(); c.run(.5); c.b.setMood('resize', 0); c.run(.5); c.b.press(); c.run(.05); c.b.release(); let tug = 0; c.run(.6, () => { tug = Math.max(tug, c.b.pose.tug); }); ok(tug === 0, '  but a mere click on an edge is a swat'); }
+// Sitting on a window.
+{ let went = 0, covers = 0; for (let i = 0; i < 20; i++) { const c = make(); c.b.setWindow({x: 500, y: 300, width: 700}); c.run(12); if (c.b.y === 300 && c.b.pose.sit === 1 && c.b.pose.dangle === 1) went++; if (Math.abs(c.b.x - 800) < 70 && c.b.y > 480) covers++; } ok(went > 6 && went < 20, `sits on the window now and then (${went} of 20 rests)`); }
+const climb = () => { for (;;) { const c = make(); c.b.setWindow({x: 500, y: 300, width: 700}); c.run(12); if (c.b.y === 300) return c; } };
+{ const c = climb(); c.run(6); ok(c.b.pose.nap === 1 && c.b.pose.dangle === 1, '  and naps there'); c.run(1.8, t => [800 + 100 * Math.min(1, t), 500]); ok(gap(c) < 1.4 && c.b.pose.dangle === 0, `  comes back when the dot moves (gap ${gap(c).toFixed(2)})`); }
+{ const c = climb(); c.b.setWindow({x: 540, y: 330, width: 700}); c.run(.1); ok(c.b.y === 330, '  rides along when the window moves'); c.b.setWindow(null); c.run(.2); ok(c.b.word.text === '!', '  gets a fright when it closes'); c.run(3); ok(gap(c) < 1.4, '  and comes back'); }
+{ let up = 0; for (let i = 0; i < 10; i++) { const c = make(); c.b.setClimbs(false); c.b.setWindow({x: 500, y: 300, width: 700}); c.run(12); up += c.b.y < 400; } ok(up === 0, '  or never, when switched off'); }
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
 for (const size of [48, 96, 200]) { const c = make(size); let v = [0, 0], p = [800, 500];
-  for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow(); if (random() < .2) c.b.setMood([null, 'resize', 'link', 'text', 'busy', 'grab'][Math.floor(random() * 6)]);
+  for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow(); if (random() < .2) c.b.setMood([null, 'resize', 'link', 'text', 'busy', 'grab'][Math.floor(random() * 6)], [0, 1, 2, -1][Math.floor(random() * 4)] * Math.PI / 4);
+    if (random() < .1) c.b.setWindow(random() < .3 ? null : {x: random() * 2000, y: 150 + random() * 1500, width: 50 + random() * 1500});
     c.run(random() * (random() < .05 ? 20 : .5), () => (p = [Math.min(3840, Math.max(0, p[0] + v[0] * DT)), Math.min(2160, Math.max(0, p[1] + v[1] * DT))])); }
   ok(true, `fuzz at size ${size}: every value stayed in range`); }
 print(failed ? `${failed} FAILED` : 'all passed'); System.exit(failed ? 1 : 0);

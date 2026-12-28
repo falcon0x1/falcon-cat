@@ -53,6 +53,8 @@ await page.addInitScript(() => {
         },
         item: text => [...fake.menu.items, ...fake.menu.items.flatMap(i => i.items ?? [])].find(i => i.text === text),
     };
+    const played = fake.played = [];
+    HTMLMediaElement.prototype.play = async function () { played.push(this.src.split('/').pop()); };
     const commands = {
         read_pointer: () => (fake.reads++, {...fake.pointer}),
         sleep: () => { fake.asleep = true; },
@@ -192,6 +194,38 @@ await pick('Keep the normal pointer');
 await pick('Start with Windows');
 await sleep(100);
 ok(await page.evaluate(() => window.fake.autostart && window.fake.item('Start with Windows').checked), '  "Start with Windows"');
+
+// The edge of a window at 750..1500, 390 on the desktop is 700..1200, 300 on the page.
+await set({shape: 32644});
+await sleep(400);
+await set({primary: true, presses: await page.evaluate(() => window.fake.pointer.presses + 1)});
+await sleep(400);
+for (let i = 1; i <= 40; i++) {
+    await set({x: 1050 - 6 * i});
+    await sleep(16);
+}
+await sleep(100);
+await shot('6-haul');
+c = await cat();
+ok(c.x < (1050 - 240 + 300) / 1.5 - 20, `pulls a window's edge with you (${Math.round((1050 - 240 + 300) / 1.5 - c.x)} px ahead)`);
+await set({primary: false, shape: 32512});
+await sleep(300);
+await pick('Sounds');
+await sleep(100);
+ok(/^meow(-\d)?\.wav$/.test(await page.evaluate(() => window.fake.played[0])), 'sounds');
+await pick('Sounds');
+const lucky = await page.evaluateHandle(() => { const {random} = Math; Math.random = () => 0.1; return random; });
+await set({x: 1000, y: 700, window: {x: 750, y: 390, width: 750, room: 300}});
+for (let i = 0; i < 90 && Math.abs((await cat()).y - 300) > 3; i++)
+    await sleep(100);
+await sleep(900);
+await shot('7-perch');
+c = await cat();
+ok(Math.abs(c.y - 300) < 3 && c.x > 700 && c.x < 1200, `sits on the window (${Math.round(c.x)}, ${Math.round(c.y)})`);
+await set({window: null});
+await page.evaluate(random => { Math.random = random; }, lucky);
+await sleep(1200);
+ok((await cat()).y > 380, '  and comes back when it closes');
 
 await sleep(2600);
 await page.evaluate(() => { window.fake.reads = 0; });

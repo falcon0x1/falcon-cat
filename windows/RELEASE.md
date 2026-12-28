@@ -4,6 +4,9 @@ Your mouse pointer becomes a dot, and a small cat chases it around the desktop. 
 installer is not signed: choose **More info**, then **Run anyway**. Then start **Falcon Cat** from the Start menu.
 To update, choose **Quit** in the cat's menu first and install over the old version.
 
+**New in this version:** it hits the dot with its whole body, pulls with you when you resize a window, sits on
+top of windows when you leave the mouse alone, and has better sounds (switch them on in the menu).
+
 The cat icon by the clock (perhaps behind the little `^`) has the menu: eight cats, eyes, outline, size, the dot,
 sounds, and **Start with Windows**.
 

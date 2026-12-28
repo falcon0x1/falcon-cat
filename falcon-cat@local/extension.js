@@ -14,6 +14,7 @@ import {COATS, EYES, OUTLINES, coatById, eyesById, outlineById} from './coats.js
 import {DOTS, dotById, dotStyle} from './dot.js';
 import {Overlay} from './overlay.js';
 import {POINTERS, pointerById} from './pointers.js';
+import {soundFile} from './sounds.js';
 
 const MIN_SIZE = 48, MAX_SIZE = 200;
 
@@ -46,6 +47,7 @@ export default class FalconCatExtension extends Extension {
                 this._overlay?.setPointer(this._settings.get_string('pointer'));
                 this._syncPointerMenu();
             },
+            'changed::sit-on-windows', () => this._overlay?.setClimbs(this._settings.get_boolean('sit-on-windows')),
             'changed::funny-clicks', () => this._overlay?.setFunny(this._settings.get_boolean('funny-clicks')),
             'changed::size', () => this._overlay?.setSize(this._settings.get_int('size')),
             'changed::keep-pointer', () => this._overlay?.setKeepPointer(this._settings.get_boolean('keep-pointer')),
@@ -93,6 +95,7 @@ export default class FalconCatExtension extends Extension {
                 dot: this._settings.get_string('dot'),
                 pointer: this._settings.get_string('pointer'),
                 funny: this._settings.get_boolean('funny-clicks'),
+                climbs: this._settings.get_boolean('sit-on-windows'),
                 size: this._settings.get_int('size'),
                 keepPointer: this._settings.get_boolean('keep-pointer'),
                 onSound: name => this._play(name),
@@ -107,7 +110,7 @@ export default class FalconCatExtension extends Extension {
     _play(name) {
         if (!this._settings.get_boolean('sounds'))
             return;
-        const file = this.dir.get_child('sounds').get_child(`${name}.wav`);
+        const file = this.dir.get_child('sounds').get_child(`${soundFile(name)}.wav`);
         global.display.get_sound_player().play_from_file(file, 'Falcon Cat', null);
     }
 
@@ -192,6 +195,7 @@ export default class FalconCatExtension extends Extension {
 
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         menu.addMenuItem(this._switch('Funny clicks', 'funny-clicks'));
+        menu.addMenuItem(this._switch('Sits on windows', 'sit-on-windows'));
         menu.addMenuItem(this._switch('Keep the normal pointer', 'keep-pointer'));
         menu.addMenuItem(this._switch('Sounds', 'sounds', on => on && this._play('meow')));
 

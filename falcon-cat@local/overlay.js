@@ -5,7 +5,10 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {CatBrain} from './brain.js';
 import {dress} from './coats.js';
@@ -46,11 +49,12 @@ export class Overlay {
      * @param {string} params.dot - an id from dot.js
      * @param {string} params.pointer - an id from pointers.js
      * @param {boolean} params.funny - jokes when you click
+     * @param {boolean} params.climbs - goes to sit on windows
      * @param {number} params.size - standing height in pixels
      * @param {boolean} params.keepPointer - leave the normal pointer visible
-     * @param {Function} params.onSound - called with 'meow', 'purr' or 'chirp'
+     * @param {Function} params.onSound - called with 'meow', 'purr', 'chirp' or 'pat'
      */
-    constructor({coat, eyes, outline, dot, pointer, funny, size, keepPointer, onSound}) {
+    constructor({coat, eyes, outline, dot, pointer, funny, climbs, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
@@ -72,6 +76,7 @@ export class Overlay {
 
         this._brain = new CatBrain({size, onSound});
         this._brain.setFunny(funny);
+        this._brain.setClimbs(climbs);
         this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.place(...global.get_pointer());
 
@@ -159,6 +164,10 @@ export class Overlay {
         this._brain.setFunny(funny);
     }
 
+    setClimbs(climbs) {
+        this._brain.setClimbs(climbs);
+    }
+
     setSize(size) {
         this._size = size;
         this._brain.setSize(size);
@@ -237,7 +246,7 @@ export class Overlay {
     _setShape(shape) {
         const old = this._shape;
         this._shape = shape;
-        this._brain.setMood(canDraw(shape) ? shape.kind : null);
+        this._brain.setMood(canDraw(shape) ? shape.kind : null, shape?.angle);
         // The next frame of an animated pointer is the same shape, not a new one.
         if (old?.kind === shape?.kind && old?.angle === shape?.angle && old?.closed === shape?.closed && old?.arrow === shape?.arrow)
             return;
@@ -370,6 +379,7 @@ export class Overlay {
         if (this._shape?.kind === 'busy')
             this._dot.queue_repaint();
 
+        this._brain.setWindow(this._brain.atRest ? this._windowEdge() : null);
         this._brain.step(dt, px, py);
         if (this._burst !== this._brain.burst || this._squash !== this._brain.squash || this._brain.nudge) {
             this._burst = this._brain.burst;
@@ -383,6 +393,16 @@ export class Overlay {
             this._cat.queue_repaint();
         }
         this._shiftGear();
+    }
+
+    // The top of the window in use, if a cat fits between it and the top of the screen.
+    _windowEdge() {
+        const window = global.display.focus_window;
+        if (!window || window.window_type !== Meta.WindowType.NORMAL || window.minimized || window.fullscreen ||
+            window.get_workspace() !== global.workspace_manager.get_active_workspace() || Main.overview.visible)
+            return null;
+        const {x, y, width} = window.get_frame_rect();
+        return y - window.get_work_area_current_monitor().y > this._size * 1.2 ? {x, y, width} : null;
     }
 
     _paintCat(cr, w, h) {

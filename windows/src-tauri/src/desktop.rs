@@ -11,10 +11,16 @@ use windows_sys::{
     w,
     Win32::{
         Foundation::{POINT, RECT},
+        Graphics::{
+            Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
+            Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+        },
+        System::Threading::GetCurrentProcessId,
         UI::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON},
             WindowsAndMessaging::{
-                GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, SetPropW, SetWindowLongPtrW,
+                GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
+                GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetPropW, SetWindowLongPtrW,
                 SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON,
                 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_SHOWWINDOW,
                 WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -28,6 +34,17 @@ use crate::cursors;
 const AWAKE: Duration = Duration::from_millis(5);
 const ASLEEP: Duration = Duration::from_millis(30);
 const CHECK_WINDOW: Duration = Duration::from_secs(1);
+const FIND_EDGE: Duration = Duration::from_millis(200);
+
+/// The top edge of the window in use, in real pixels.
+#[derive(Clone, Copy, PartialEq, Serialize)]
+pub struct Edge {
+    x: i32,
+    y: i32,
+    width: i32,
+    /// How much of the screen is above it.
+    room: i32,
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Pointer {
@@ -40,6 +57,7 @@ pub struct Pointer {
     meows: u32,
     /// See `cursors::current`.
     shape: u32,
+    window: Option<Edge>,
 }
 
 #[derive(Default)]
@@ -111,6 +129,38 @@ fn covers(window: isize, area: Area) -> bool {
     known && now == area
 }
 
+/// Where a cat could sit: not on the desktop, the taskbar, or a window that fills the screen.
+fn edge() -> Option<Edge> {
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_null() || IsWindowVisible(window) == 0 || IsIconic(window) != 0 || IsZoomed(window) != 0 {
+            return None;
+        }
+        let mut process = 0;
+        GetWindowThreadProcessId(window, &mut process);
+        let mut name = [0u16; 32];
+        let length = GetClassNameW(window, name.as_mut_ptr(), name.len() as i32).max(0) as usize;
+        let name = String::from_utf16_lossy(&name[..length]);
+        if process == GetCurrentProcessId() || ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&&*name) {
+            return None;
+        }
+        // GetWindowRect would count the invisible border round it.
+        let mut cloaked = 0u32;
+        DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as _, 4);
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let found = DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS as u32, &mut rect as *mut _ as _, size_of::<RECT>() as u32);
+        if cloaked != 0 || found != 0 {
+            return None;
+        }
+        let mut monitor: MONITORINFO = std::mem::zeroed();
+        monitor.cbSize = size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &mut monitor) == 0 {
+            return None;
+        }
+        Some(Edge { x: rect.left, y: rect.top, width: rect.right - rect.left, room: rect.top - monitor.rcWork.top })
+    }
+}
+
 fn look(old: Pointer) -> Pointer {
     // The low bit says "pressed since you last asked", which catches the quickest clicks.
     let key = |code: u16| unsafe { GetAsyncKeyState(code as i32) } as u16;
@@ -132,6 +182,7 @@ fn look(old: Pointer) -> Pointer {
         presses: old.presses.wrapping_add(count(old.primary, primary, hit(left))),
         meows: old.meows.wrapping_add(count(old.secondary, secondary, hit(right) || hit(middle))),
         shape: cursors::current(),
+        window: old.window,
     }
 }
 
@@ -142,9 +193,15 @@ pub fn watch(app: AppHandle, mouse: Arc<Mouse>, window: isize) {
         let mut covered = area();
         cover(window, covered);
         let mut checked = Instant::now();
+        let mut found = Instant::now();
+        let mut window_in_use = edge();
         loop {
             let old = mouse.0.lock().unwrap().pointer;
-            let new = look(old);
+            if found.elapsed() > FIND_EDGE {
+                found = Instant::now();
+                window_in_use = edge();
+            }
+            let new = Pointer { window: window_in_use, ..look(old) };
             let (wake, asleep) = {
                 let mut watched = mouse.0.lock().unwrap();
                 watched.pointer = new;

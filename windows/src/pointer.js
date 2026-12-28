@@ -20,9 +20,10 @@ const SHAPES = new Map([
 const REST = Object.freeze({press: 0, burst: 0, squash: 0, nudge: 0, t: 0});
 const MAX_HZ = 40; // while one is moving
 
-export const moodOf = id => {
+/** What a pointer means to the cat, or null. */
+export const shapeOf = id => {
     const shape = SHAPES.get(id);
-    return canDraw(shape) ? shape.kind : null;
+    return canDraw(shape) ? shape : null;
 };
 
 export class Pointer {

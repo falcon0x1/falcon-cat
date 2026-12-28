@@ -245,6 +245,12 @@ const SKID = {
     fhip: [13, 10, 33], hhip: [-21, 11, 24], fpaw: [38, 12, 0], hpaw: [-4, 15, 0],
     tail: [[-36, 0, 29, 9], [-48, 0, 36, 7.8], [-56, 0, 48, 7.6], [-59, 0, 62, 7.4], [-57, 0, 76, 6.6]],
 };
+// hauling at something: both paws on it, hind legs braced, leaning away
+const HAUL = {
+    body: [[-31, 0, 25, 21.5], [-16, 0, 30, 20.5], [1, 0, 36, 19.5], [12, 0, 43, 16]], head: [15, 0, 62],
+    fhip: [15, 9, 33], hhip: [-28, 11, 23], fpaw: [51, 5.5, 8], hpaw: [-10, 14, 0],
+    tail: [[-43, 0, 25, 9], [-55, 0, 27, 7.8], [-65, 0, 36, 7.6], [-70, 0, 50, 7.4], [-67, 0, 64, 6.6]],
+};
 // a loaf of bread: down on its belly, paws tucked under, tail wrapped round
 const LOAF = {
     body: [[-19, 0, 21, 22], [-6, 0, 23, 22], [8, 0, 26, 19.5], [15, 0, 36, 15.5]], head: [19, 0, 55],
@@ -254,11 +260,12 @@ const LOAF = {
 
 // ---------- builds: the same skeleton with other proportions ----------
 const PLUSH = {
-    poses: {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, LOAF},
+    poses: {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, HAUL, LOAF},
     skull: [25, 29.5, 24], muzzle: [9.5, 11.5, 8.5], snout: [18.5, -8.5], cheek: [5, 14.5, -6], jowl: [16, 16.5, 13.5],
     eye: [.47, 0, .32, .385],               // azimuth, elevation, half width and height
     ear: {root: [15.5, 12.5, 14, 16], half: [12.5, 11.5, -7], tip: [23.5, 15.5, 37, 40], depth: 7, point: 2.6},   // pairs: from the front, from the side
     fore: [10, 8.4, 7.4], hind: [14, 10.8, 7.6], haunch: [16, 13], paw: [10, 8.8, 6.8],
+    raise: [20, 27, 62, 24, 27, 64],        // where a paw goes before it strikes: standing, then sitting
     curl: 1,                                // sleeps curled up on its side
     camera: [.829, .559], face: .7,
 };
@@ -277,7 +284,7 @@ const tail = (...T) => T.map((q, i) => [...q, TAPER[i]]);
 const SLEEK = {
     poses: {
         STAND: {...slim(STAND, 8), tail: tail([-37, 0, 57], [-50, 0, 62], [-55, 1, 77], [-54, 3, 92], [-61, 5, 102])},
-        RUN: slim(RUN, 7), CROUCH: slim(CROUCH, 1), LEAP: slim(LEAP, 5), SKID: slim(SKID, 4), FLAG: slim(FLAG, 0),
+        RUN: slim(RUN, 7), CROUCH: slim(CROUCH, 1), LEAP: slim(LEAP, 5), SKID: slim(SKID, 4), HAUL: slim(HAUL, 3), FLAG: slim(FLAG, 0),
         SIT: {
             body: [[-10, 0, 23, 24.5], [-6, 0, 33, 22], [-1, 0, 47, 17], [3, 0, 58, 13.5]], head: [7, 0, 79],
             fhip: [6, 6, 38], hhip: [-7, 9, 17], fpaw: [12, 5.5, 0], hpaw: [5, 12.5, 0],
@@ -303,6 +310,7 @@ const SLEEK = {
     eye: [.43, -.12, .3, .35],
     ear: {root: [13.5, 11, 12, 13], half: [12, 12, -4.5], tip: [18.5, 13.5, 42, 44.5], depth: 7.5, point: 2.1, cheek: [0, 14.5, 0, 11]},
     fore: [9, 6.6, 5.7], hind: [13.5, 8.2, 5.8], haunch: [14.5, 9.5], paw: [7.4, 5.9, 4.9],
+    raise: [50, 15, 41, 38, 20, 47],        // clear of the body, or it would not show
     curl: 0,
     neck: [12, 14, 19],                     // joins head and body in one line
     flow: 1,                                // its whole body runs, not just the legs
@@ -329,7 +337,7 @@ function foot(p, duty, reach, lift) {
 export function drawCat(cr_, pose, coat) {
     cr = cr_;
     const pal = palette(coat), {base, mark, belly, line, outline, pattern} = coat;
-    const B = coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, LOAF, PLAY} = B.poses;
+    const B = coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, HAUL, LOAF, PLAY} = B.poses;
     [CE, SE] = B.camera;
     const sit = smooth(0, 1, pose.sit), nap = smooth(0, 1, pose.nap), mv = clamp(pose.moving) * (1 - sit), run = smooth(0, 1, pose.run) * mv;
     const curl = nap * B.curl, loaf = smooth(0, 1, pose.loaf) * sit;
@@ -348,6 +356,9 @@ export function drawCat(cr_, pose, coat) {
     const jump = clamp(pose.jump), startled = bump(0, .12, .7, 1, jump) * (1 - nap), both = clamp(pose.both), angry = smooth(0, 1, pose.angry) * (1 - nap);
     const happy = smooth(0, 1, pose.happy) * (1 - nap), dizzy = smooth(0, 1, pose.dizzy) * (1 - nap);
 
+    // pulling with you: steady, with a heave now and then
+    const tug = clamp(pose.tug) * (1 - nap), heave = tug * (1.6 * sin(pose.t * 7) + sin(pose.t * 17));
+
     // Ways of going. They only show while it moves.
     const sneak = clamp(pose.sneak) * mv * (1 - run), prance = clamp(pose.prance) * mv * (1 - run), weary = clamp(pose.weary) * mv * (1 - run);
     const trot = max(clamp(pose.trot), clamp(pose.prance)) * (1 - run), bound = clamp(pose.bound) * run, wild = clamp(pose.wild) * run;
@@ -363,11 +374,19 @@ export function drawCat(cr_, pose, coat) {
     K = blendPose(blendPose(K, CROUCH, max(crouch, .8 * sneak)), LEAP, leap);
     if (weary > 0) K = {...K, tail: blendPose({tail: K.tail}, {tail: CROUCH.tail}, .75 * weary).tail};
     if (prance > 0) K = {...K, tail: blendPose({tail: K.tail}, FLAG, prance).tail};
-    K = blendPose(K, SKID, skid);
+    K = blendPose(blendPose(K, SKID, skid), HAUL, tug * (1 - .6 * leap));
     K = blendPose(blendPose(blendPose(K, NAP, nap), STRETCH, st), ROLL, down);
 
     const play = sit * (1 - loaf) * bump(0, .2, .75, 1, w);
     if (PLAY && play > 0) K = {...K, tail: blendPose({tail: K.tail}, PLAY, play).tail};
+
+    // sitting on an edge, the tail hangs down over it and swings
+    const dangle = clamp(pose.dangle) * (1 - down) * smooth(-.2, .6, sin(pose.yaw));
+    if (dangle > 0) {
+        const [r0, r1, r2] = K.tail[0], swing = sin(pose.t * 1.3);
+        const over = [[0, 0, 0], [-7, 9, -10 - .5 * r2], [-5 + 2 * swing, 13, -24 - .6 * r2], [5 * swing, 14, -33 - .6 * r2], [4 + 9 * swing, 14, -38 - .5 * r2]];
+        K = {...K, tail: K.tail.map((q, i) => lerpN(q, [r0 + over[i][0], r1 + over[i][1], r2 + over[i][2], q[3]], dangle))};
+    }
 
     // asleep it settles facing the viewer's side of the desk, so the curl and the face always read
     const yaw = pose.yaw + nap * wrap(HALF - lerp(1.2, .75, B.curl) * cos(pose.yaw) - pose.yaw);
@@ -375,7 +394,7 @@ export function drawCat(cr_, pose, coat) {
 
     air = (24 * sin(PI * hop) + 25 * sin(PI * jump) + 17 * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
     const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * (1 - skid) * lerp(lerp(1.6, 4.2, max(prance, .5 * trot)) * (1 - .7 * sneak) * sin(2 * ph + .6) + 2 * prance - 3 * weary, lerp(6, 13, bound) * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
-    const pitch = mv * run * (1 - skid) * lerp(7, 12, bound) * sin(ph) - 7 * hit + 3 * wind + both * (15 * wind - 5 * hit), lean = 6 * hit - 3 * wind;
+    const pitch = mv * run * (1 - skid) * lerp(7, 12, bound) * sin(ph) - 13 * hit + 9 * wind + both * (9 * wind - 1 * hit) + heave, lean = 12 * hit - 8 * wind - 1.5 * heave;
     const body = spline(K.body, 7).map(([f, s, u, r]) => {
         const e = (f + 8) / 30;
         return {f: f * longer + lean * clamp(e + .3), s: s + wag * clamp(.5 - e) + happy * 2.5 * sin(pose.t * 9) * (e - .1) + (4 * prance + 1.6 * weary) * sin(ph) * clamp(.4 - e), u: u + bob + pitch * e - 4.5 * reachOut * (1 - e * e), r: r * (1 - .05 * reachOut) * (1 + .012 * breath)};
@@ -385,7 +404,7 @@ export function drawCat(cr_, pose, coat) {
     // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
     const hw = yaw + pose.headYaw * .87 * (1 - nap) * (1 - down * .6);
     const hyaw = hw + (B.face - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
-    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .3 * hit + .12 * wind + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
+    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 + .2 * st - .42 * hit + .2 * wind + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
     const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + (.1 * prance + .07 * weary) * sin(ph) + (wipe * .22 + pose.tilt * .4) * (pose.swatSide >= 0 ? 1 : -1);
     const H = place(K.head[0] * longer + mv * run * 2 * cos(ph) + lean, K.head[1] + pose.headYaw * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2);
     const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
@@ -423,7 +442,7 @@ export function drawCat(cr_, pose, coat) {
     for (const front of [1, 0]) for (const s of [1, -1]) {
         const hip = K[front ? 'fhip' : 'hhip'], paw = K[front ? 'fpaw' : 'hpaw'];
         const o = (front ? lerp(.25, .5, trot) : 0) + (s > 0 ? 0 : .5), oR = (front ? .52 : 0) + (s > 0 ? 0 : lerp(.12, 0, bound));
-        const [df, up] = foot(pose.stride + lerp(o, oR, run), lerp(.6, .42, run), (lerp(11 + 3 * (B.flow ?? 0), 24, run) + 6 * flow + 3 * sneak + 2 * trot * mv - 4 * weary) * mv * still * (1 - skid), (lerp(9, 12, run) + 12 * prance + 4 * sneak - 5 * weary) * mv * still * (1 - leap) * (1 - skid));
+        const [df, up] = foot(pose.stride + lerp(o, oR, run), lerp(.6, .42, run), (lerp(11 + 3 * (B.flow ?? 0), 24, run) + 6 * flow + 3 * sneak + 2 * trot * mv - 4 * weary) * mv * still * (1 - skid) * (front ? 1 - tug : 1), (lerp(9, 12, run) + 12 * prance + 4 * sneak - 5 * weary) * mv * still * (1 - leap) * (1 - skid) * (front ? 1 - tug : 1));
         const side = lerp(s, 1, curl), L = {front, s, lift: up};
         const h = [hip[0] * longer + (front ? lean : 0), hip[1] * side + (front ? 0 : wag), hip[2] + bob + pitch * (hip[0] + 8) / 30];
         // on its back the paws stand up, curl over and paddle a little; going over they are tucked in
@@ -432,9 +451,9 @@ export function drawCat(cr_, pose, coat) {
         let raise = 0;
         const own = s === (pose.swatSide >= 0 ? 1 : -1);
         if (front && (own || both > 0) && w > 0 && w < 1) {
-            const live = (1 - nap) * still * (own ? 1 : both), slam = smooth(.26, .4, w) ** 1.6, back = bump(.56, .74, .8, 1, w), out = smooth(.27, .4, w) * (1 - smooth(.58, 1, w));
+            const live = (1 - nap) * still * (1 - tug) * (own ? 1 : both), slam = smooth(.26, .4, w) ** 1.6, back = bump(.56, .74, .8, 1, w), out = smooth(.27, .4, w) * (1 - smooth(.58, 1, w));
             raise = smooth(0, .22, w) * (1 - slam);
-            const R = [lerp(35, 31, sit), s * 21, lerp(46, 54, sit)], G = [(lerp(53, 47, sit) - 8 * pose.miss) * (1 + abs(sy) * (.559 / SE - 1)), s * (7 + 25 * pose.miss), 0];
+            const R = [lerp(B.raise[0], B.raise[3], sit), s * lerp(B.raise[1], B.raise[4], sit), lerp(B.raise[2], B.raise[5], sit)], G = [(lerp(53, 47, sit) - 8 * pose.miss) * (1 + abs(sy) * (.559 / SE - 1)), s * (7 + 25 * pose.miss), 0];
             for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * out * (1 - raise));
             p[2] += live * back * 9;
             raise *= live; L.lift += 14 * raise;
@@ -468,7 +487,7 @@ export function drawCat(cr_, pose, coat) {
     // --- tail ---
     const NT = 11, tw = pose.tail + sway * .28 * (1 - mv * .4) + mv * .35 * sin(ph + .8);
     // lying down, the tail comes round on the side you can see
-    const near = lerp(1, clamp(cy * 5, -1, 1), max(loaf * (1 - nap), nap * (1 - B.curl)));
+    const near = lerp(1, clamp(cy * 5, -1, 1), max(loaf * (1 - nap), nap * (1 - B.curl), dangle));
     const TS = spline(K.tail.map(([f, s, u, r], i) => {
         const e = (i / 4) ** 1.3 * (1 - .85 * nap) * (1 - .6 * sit);
         // it streams behind, every joint a little later than the one before
@@ -522,7 +541,8 @@ export function drawCat(cr_, pose, coat) {
         if (air) cr.scale(1 - air * .008, 1 - air * .008);
         cr.rotate(.5 * atan2(2 * E[4], E[2] - E[3])); cr.scale(sqrt(tr + de), sqrt(max(tr - de, 1)));
         const g = new Cairo.RadialGradient(0, 0, 0, 0, 0, 1.12);
-        g.addColorStopRGBA(0, 0, 0, .04, .34); g.addColorStopRGBA(.62, 0, 0, .04, .24); g.addColorStopRGBA(1, 0, 0, .04, 0);
+        const dark = 1 - .75 * dangle;       // there is no floor under a window
+        g.addColorStopRGBA(0, 0, 0, .04, .34 * dark); g.addColorStopRGBA(.62, 0, 0, .04, .24 * dark); g.addColorStopRGBA(1, 0, 0, .04, 0);
         cr.setSource(g); cr.arc(0, 0, 1.12, 0, TAU); cr.fill();
         cr.restore();
     }

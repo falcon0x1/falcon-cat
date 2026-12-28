@@ -371,11 +371,32 @@ export default class Driver extends Extension {
             press(Clutter.BUTTON_PRIMARY, true);
             await sleep(100);
             await move(fx + fw + 103, fy + fh / 2, 300);
+            await shot('n-haul');
+            ok(pose().tug === 1 && overlay()._brain.x > dotAt()[0] + 20, `  the cat pulls with you (${Math.round(overlay()._brain.x - dotAt()[0])} px ahead)`);
             await sleep(200);
             ok(paws('resize', 0) && win.get_frame_rect().width > fw + 50, `  and stays while resizing (${win.get_frame_rect().width - fw} px wider)`);
             press(Clutter.BUTTON_PRIMARY, false);
             await sleep(200);
             await move(fx + 250, fy + 120, 200);
+            await sleep(700);
+            ok(pose().tug === 0, '  and lets go');
+            // Left alone it goes up on the window; it has to be in the mood, so make it.
+            win.activate(global.get_current_time());
+            const brain = overlay()._brain;
+            const top = () => win.get_frame_rect().y;
+            brain._perchAt = 2.5;
+            for (let i = 0; i < 80 && !(brain.y === top() && pose().dangle === 1); i++)
+                await sleep(100);
+            ok(brain.y === top() && pose().sit === 1 && pose().dangle === 1, `sits on the window (at ${Math.round(brain.y)}, its top is ${top()})`);
+            await shot('n-perch');
+            win.move_frame(true, fx + 40, fy + 30);
+            await sleep(400);
+            ok(brain.y === top(), '  and stays on it when it moves');
+            win.move_frame(true, fx, 0);
+            await sleep(1500);
+            ok(brain.y > top() + 60, `  but not when there is no room above it (at ${Math.round(brain.y)})`);
+            win.move_frame(true, fx, fy);
+            await move(fx + 260, fy + 130, 100);
             await sleep(700);
             for (const [name, kind] of [['pointer', 'link'], ['text', 'text'], ['wait', 'busy'], ['progress', 'busy'],
                 ['grab', 'grab'], ['grabbing', 'grab'], ['not-allowed', null], ['crosshair', null], ['default', 'arrow']]) {

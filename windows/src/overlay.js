@@ -6,7 +6,7 @@ import {dress} from './cat/coats.js';
 import {pointerById} from './cat/pointers.js';
 import {EXTENT} from './cat/rig.js';
 import {paintScene} from './cat/scene.js';
-import {Pointer, moodOf} from './pointer.js';
+import {Pointer, shapeOf} from './pointer.js';
 
 const PRESS_TIME = 0.12;  // s, for the dot to shrink while a button is down
 
@@ -15,7 +15,7 @@ export class Overlay {
      * @param {HTMLCanvasElement} canvas
      * @param {object} system - what main.js offers: readPointer(), sleep(), setCursor(), restoreCursors()
      * @param {object} settings - see main.js
-     * @param {Function} onSound - called with 'meow', 'purr' or 'chirp'
+     * @param {Function} onSound - called with 'meow', 'purr', 'chirp' or 'pat'
      */
     constructor(canvas, system, settings, onSound) {
         this._canvas = canvas;
@@ -41,6 +41,7 @@ export class Overlay {
         this._settings = settings;
         this._coat = dress(settings.coat, settings.eyes, settings.outline);
         this._brain.setFunny(settings.funny);
+        this._brain.setClimbs(settings.climbs);
         this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.setSize(settings.size);
         this._resize();
@@ -129,7 +130,7 @@ export class Overlay {
         this._canvas.style.visibility = shown ? 'visible' : 'hidden';
     }
 
-    _tick({x, y, primary, secondary, presses, meows, shape}, now) {
+    _tick({x, y, primary, secondary, presses, meows, shape, window}, now) {
         const dt = now - this._lastStep;
         this._lastStep = now;
         if (this._scale !== devicePixelRatio)
@@ -161,7 +162,9 @@ export class Overlay {
         const goal = this._down ? 1 : 0, step = Math.min(dt, 0.05) / PRESS_TIME;
         this._press = goal > this._press ? Math.min(goal, this._press + step) : Math.max(goal, this._press - step);
 
-        this._brain.setMood(moodOf(shape));
+        const known = shapeOf(shape);
+        this._brain.setMood(known?.kind ?? null, known?.angle);
+        this._brain.setWindow(this._windowEdge(window));
         this._brain.step(dt, px, py);
         const {burst, squash, nudge, pose} = this._brain;
         this._pointer.animate(shape, {press: this._press, burst, squash, nudge, t: pose.t}, now);
@@ -169,6 +172,14 @@ export class Overlay {
         const k = this._settings.size / 100;
         this._canvas.style.transform = `translate(${this._brain.x - EXTENT.left * k}px, ${this._brain.y - EXTENT.up * k}px)`;
         this._paint();
+    }
+
+    // The top of the window in use, if a cat fits between it and the top of the screen.
+    _windowEdge(window) {
+        if (!window || window.room < this._settings.size * 1.2 * this._scale)
+            return null;
+        const [ox, oy] = this._origin, scale = this._scale;
+        return {x: (window.x - ox) / scale, y: (window.y - oy) / scale, width: window.width / scale};
     }
 
     _paint() {

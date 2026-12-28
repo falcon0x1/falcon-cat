@@ -23,6 +23,8 @@ public static class Win {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetStyle(IntPtr w, int index);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int how);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
     [StructLayout(LayoutKind.Sequential)] public struct Cursor { public int Size, Flags; public IntPtr Handle; public int X, Y; }
     [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref Cursor c);
@@ -127,6 +129,29 @@ try {
     Start-Process $app
     Start-Sleep 2
     Check ((Cats).Count -eq 2) "a second start does not make a second cat ($((Cats).Count))"
+
+    # A window of another program, with room above it. The cat goes up there when it feels like it.
+    $form = 'Add-Type -AssemblyName System.Windows.Forms; $f = [System.Windows.Forms.Form]@{ Text = "Perch"; StartPosition = "Manual"; Left = 200; Top = 300; Width = 640; Height = 300 }; $f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)'
+    $other = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form)))
+    for ($i = 0; $i -lt 40 -and [Win]::FindWindowW([NullString]::Value, 'Perch') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
+    $perch = [Win]::FindWindowW([NullString]::Value, 'Perch')
+    [Win]::ShowWindow($perch, 5) | Out-Null
+    [Win]::SetForegroundWindow($perch) | Out-Null
+    Start-Sleep 2
+    $script:report += "     the window in use is ours: $([Win]::GetForegroundWindow() -eq $perch)"
+    $up = 0
+    for ($try = 0; $try -lt 5 -and $up -lt 200; $try++) {
+        [Win]::SetCursorPos(600 + 20 * $try, 690) | Out-Null
+        for ($i = 0; $i -lt 5 -and $up -lt 200; $i++) {
+            Start-Sleep 2
+            $now = Shot '4-perch'
+            $up = (Changed $empty $now 520 240 50).n
+            $now.Dispose()
+        }
+    }
+    Check ($up -ge 200) "it goes to sit on a window ($up, try $try)"
+    Stop-Process -Id $other.Id -Force
+    Start-Sleep 2
 
     $main = Cats | Sort-Object StartTime | Select-Object -First 1
     $cpu = $main.TotalProcessorTime.TotalSeconds

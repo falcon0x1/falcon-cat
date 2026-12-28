@@ -2,6 +2,7 @@
 import {COATS, EYES, OUTLINES} from './cat/coats.js';
 import {DOTS} from './cat/dot.js';
 import {POINTERS} from './cat/pointers.js';
+import {soundFile} from './cat/sounds.js';
 import {Overlay} from './overlay.js';
 
 const {core: {invoke}, event: {listen}, menu: {Menu}, tray: {TrayIcon}} = window.__TAURI__;
@@ -9,7 +10,7 @@ const {core: {invoke}, event: {listen}, menu: {Menu}, tray: {TrayIcon}} = window
 const SIZES = [['Tiny', 48], ['Small', 64], ['Normal', 84], ['Big', 110], ['Huge', 150], ['Giant', 200]];
 const DEFAULTS = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
-    funny: true, keepPointer: false, sounds: false,
+    funny: true, climbs: true, keepPointer: false, sounds: false,
 };
 
 const load = () => {
@@ -25,9 +26,10 @@ const sounds = {};
 function play(name) {
     if (!settings.sounds)
         return;
-    sounds[name] ??= new Audio(`sounds/${name}.wav`);
-    sounds[name].currentTime = 0;
-    sounds[name].play().catch(console.error);
+    const file = soundFile(name);
+    sounds[file] ??= new Audio(`sounds/${file}.wav`);
+    sounds[file].currentTime = 0;
+    sounds[file].play().catch(console.error);
 }
 
 // Messages to Windows can overtake each other, and a late "restore" would wipe out the new
@@ -109,6 +111,7 @@ async function showMenu() {
             choice('Resize, link and text', 'pointer', named(POINTERS)),
             line,
             toggle('Funny clicks', 'funny'),
+            toggle('Sits on windows', 'climbs'),
             toggle('Keep the normal pointer', 'keepPointer'),
             toggle('Sounds', 'sounds', () => play('meow')),
             {

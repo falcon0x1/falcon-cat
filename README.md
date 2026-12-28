@@ -23,7 +23,7 @@ To remove it: `./install.sh --remove`
 | move slowly | now and then sneaks up on the dot |
 | chase it for a while | goes wild: wide eyes, puffed tail |
 | stop suddenly | leaps the last bit, or skids to a halt |
-| click | swats at the dot, and keeps its paw down while you hold |
+| click | hits the dot with its whole body behind it, and keeps its paw down while you hold |
 | double click | slams both paws down: BONK! |
 | click like mad | drums on the dot with both paws, then sits there panting |
 | hold the button | pins the dot and wiggles; let go and it jumps |
@@ -45,7 +45,7 @@ Where the arrow would change shape, the dot turns into paws and the cat joins in
 
 | Pointer | Paws | The cat |
 | --- | --- | --- |
-| resize, in any direction | two paws pulling apart | stretches towards the edge |
+| resize, in any direction | two paws pulling apart | stretches towards the edge; while you drag, it holds on and pulls with you |
 | link | a paw reaching up | raises its paw, and presses when you do |
 | text | a thin bar between two small paws | sits down and leaves the text alone |
 | busy | paw prints going round | chases its tail |
@@ -67,7 +67,9 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
   signs, or your system's own.
 - **Funny clicks**: switch it off for one plain swat per click.
 - **Keep the normal pointer**: the cat follows your usual pointer instead of a dot.
-- **Sounds**: meow, chirp and purr. Off by default.
+- **Sits on windows**: when you leave the mouse alone for a while, it may go and sit on top of the window you
+  are using, tail hanging down, until you move again. Not on a maximized window: there is no room above it.
+- **Sounds**: meow, chirp, purr and a soft pat. Off by default.
 
 The cat hides itself when an app hides the pointer (games, full-screen video), on the lock
 screen, while the screen magnifier is on, and in pictures taken with the screenshot tool.

@@ -34,13 +34,17 @@
       <default>true</default>
       <summary>Slams, misses, frenzies and frights when you click</summary>
     </key>
+    <key name="sit-on-windows" type="b">
+      <default>true</default>
+      <summary>Go and sit on top of the window in use when nothing happens</summary>
+    </key>
     <key name="keep-pointer" type="b">
       <default>false</default>
       <summary>Keep the normal pointer instead of the dot</summary>
     </key>
     <key name="sounds" type="b">
       <default>false</default>
-      <summary>Meow, chirp and purr</summary>
+      <summary>Meow, chirp, purr and a soft pat</summary>
     </key>
   </schema>
 </schemalist>

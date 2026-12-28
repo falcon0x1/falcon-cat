@@ -1,0 +1,15 @@
+// Which file to play for what the cat does. Shared by GNOME and Windows.
+const FILES = {
+    meow: ['meow', 'meow-2', 'meow-3'],
+    chirp: ['chirp', 'chirp-2'],
+    purr: ['purr'],
+    pat: ['pat'],
+};
+
+/**
+ * Never quite the same twice.
+ *
+ * @param {string} name - 'meow', 'chirp', 'purr' or 'pat'
+ * @returns {string} a file in sounds/, without its extension
+ */
+export const soundFile = name => FILES[name][Math.floor(Math.random() * FILES[name].length)];
