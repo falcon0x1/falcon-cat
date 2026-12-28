@@ -40,7 +40,8 @@ const panel = `(async () => {
 })()`;
 const title = `(async () => {
     const {left, top, width, height} = document.querySelectorAll('.cat')[2].getBoundingClientRect();
-    return document.getElementById('title').textContent + ' ' + Math.round((left + width / 2) * devicePixelRatio) + ' ' + Math.round((top + height / 2) * devicePixelRatio);
+    const home = document.getElementById('home'), fits = home.scrollHeight <= home.clientHeight && home.scrollWidth <= home.clientWidth;
+    return document.getElementById('title').textContent + ' ' + Math.round((left + width / 2) * devicePixelRatio) + ' ' + Math.round((top + height / 2) * devicePixelRatio) + ' ' + (fits ? 'fits' : home.scrollHeight + '>' + home.clientHeight);
 })()`;
 const wanted = {box, panel, title}[mode] ?? look;
 const ask = () => ws.send(JSON.stringify({id: 1, method: 'Runtime.evaluate', params: {expression: wanted, awaitPromise: true}}));

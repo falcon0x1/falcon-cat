@@ -89,7 +89,8 @@ try {
     Check (Test-Path $app) "installs without questions"
     Start-Process $app
     $ready = $false
-    for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+    # Mostly 7 seconds, but the very first start of WebView2 on a machine has taken over 30.
+    for ($i = 0; $i -lt 180 -and -not $ready; $i++) {
         Start-Sleep -Milliseconds 500
         $ready = [Win]::Hotspot(32512) -ne $normal
     }
@@ -198,7 +199,8 @@ try {
         $w = [Win]::FindWindowW([NullString]::Value, 'Falcon Cat settings')
         $r = [Win+Rect]::new(); [Win]::GetWindowRect($w, [ref]$r) | Out-Null
         Check ([Win]::IsWindowVisible($w) -and $r.L -ge 0 -and $r.R -le $screen.Right -and $r.B -le $screen.Bottom) "opens the settings panel ($($r.L),$($r.T) - $($r.R),$($r.B))"
-        $name, $cx, $cy = "$(node "$PSScriptRoot/inspect.mjs" title 2>&1)".Split(' ')
+        $name, $cx, $cy, $fits = "$(node "$PSScriptRoot/inspect.mjs" title 2>&1)".Split(' ')
+        Check ($fits -eq 'fits') "everything in it fits ($fits)"
         [Win]::SetCursorPos($p.x + [int]$cx, $p.y + [int]$cy) | Out-Null
         Start-Sleep -Milliseconds 500
         [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)

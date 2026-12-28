@@ -104,11 +104,14 @@ fn place_panel(panel: &WebviewWindow) -> tauri::Result<Seat> {
     let x = (icon.0 - width / 2).min(right - width - gap).max(left + gap);
     let y = if icon.1 < (top + bottom) / 2 { top + gap } else { bottom - height - gap };
     // Twice, because moving to a screen with another scale changes the size.
+    // The window is a little more than what you see: it has an edge that cannot be seen.
     for _ in 0..2 {
-        panel.set_position(PhysicalPosition::new(x, y))?;
+        let (outer, inner) = (panel.outer_position()?, panel.inner_position()?);
+        panel.set_position(PhysicalPosition::new(x + outer.x - inner.x, y + outer.y - inner.y))?;
         panel.set_size(tauri::PhysicalSize::new(width as u32, height as u32))?;
     }
-    Ok(Seat { x, y, width: width as u32, height: height as u32, room: y - top })
+    let (at, size) = (panel.inner_position()?, panel.inner_size()?);
+    Ok(Seat { x: at.x, y: at.y, width: size.width, height: size.height, room: at.y - top })
 }
 
 /// Called by the page when it has something to show, and for a panel that is there already.

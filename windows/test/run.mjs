@@ -314,7 +314,7 @@ await set({x: 900, y: 600});
 await sleep(2600);
 await shot('9-panel');
 c = await cat();
-ok(Math.abs(c.y - 200) < 3 && Math.abs(c.x - 688) < 3, `sits on the open panel (${Math.round(c.x)}, ${Math.round(c.y)})`);
+ok(Math.abs(c.y - 200) < 3 && Math.abs(c.x - 658) < 3, `sits on the open panel (${Math.round(c.x)}, ${Math.round(c.y)})`);
 for (let i = 0; i < 30; i++) {
     await set({x: 700 + 300 * (i % 2), y: 500 + 5 * i});
     await sleep(25);
@@ -322,7 +322,7 @@ for (let i = 0; i < 30; i++) {
 await page.evaluate(() => window.fake.click());
 await sleep(500);
 c = await cat();
-ok(Math.abs(c.y - 200) < 3 && Math.abs(c.x - 688) < 3, '  and stays there while you use it');
+ok(Math.abs(c.y - 200) < 3 && Math.abs(c.x - 658) < 3, '  and stays there while you use it');
 await panel.click('.sticker[data-id=mouse] button');
 let ran = 0;
 for (let i = 0; i < 60 && !ran; i++) {

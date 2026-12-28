@@ -90,7 +90,8 @@ export class Overlay {
         const [ox, oy] = this._origin, scale = this._scale, {size} = this._settings;
         const x = (this._panel.x - ox) / scale, y = (this._panel.y - oy) / scale;
         this._brain.setHome(this.high
-            ? {x, y, width: this._panel.width / scale, flat: false}
+            // Left of the middle, where its tail hangs beside the switch and not over it.
+            ? {x, y, width: this._panel.width / scale * 0.84, flat: false}
             : {x: x - size * 0.75, y: y + this._panel.height / scale - 4, width: 0, flat: true});
     }
 
