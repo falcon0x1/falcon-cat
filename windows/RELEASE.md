@@ -9,6 +9,11 @@ panel opens, with cats, moods and surprises to choose from as pictures. The cat 
 what you chose. Press a surprise to see it right away. Also new: a volume for the sounds, **Hide from screen
 sharing**, and **Ctrl + Alt + K** to show or hide the cat from anywhere.
 
+The pictures in it are alive, and the cats in it follow your pointer.
+
+The cardboard box is a real box now: it tumbles, bounces and rocks, and the cat jumps in over the side and out again.
+Shadow has a softer body that swings along when it turns or stops, and lifts its paw high before it strikes.
+
 The right mouse button still has a short menu. **Start with Windows** is under **More settings**.
 
 **Good to know**

@@ -33,6 +33,8 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 - both 0..1: the other paw joins the swat. miss 0..1: the swat lands wide.
 - jump 0..1 one-shot: a fright, straight up with a puffed tail. angry 0..1: cross eyes. tilt 0..1: puzzled head.
 - hop 0..1 one-shot (0 and 1 = on the ground): a leap, shadow stays below. crouch 0..1: low with the rump up, wiggling.
+- lean, bend -1..1 (0 = none): how far the soft parts are behind when it speeds up or turns; squish -0.25..0.25: flatter and wider.
+- aloft >= 0: how many units the origin is above the ground, where the shadow is.
 - groom 0..1 one-shot, only while sitting: licks the swatSide paw, then wipes its face with it.
 - happy 0..1: eyes closed in an upward curve, bouncing. dizzy 0..1: spiral eyes; with roll held at 0.5 the paws paddle.
 - mouth 0..1 (meow), blink 0..1 (1 = closed), ears -1..1 (-1 flattened back, 1 perked), headYaw -1..1 and headPitch -1..1 (look relative to the body, about +-50 and +-25 degrees), tail -1..1 (extra tail swing)

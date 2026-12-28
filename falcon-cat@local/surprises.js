@@ -116,6 +116,8 @@ export class Surprises {
             prop.t += dt;
             if (prop.word && (prop.word.age += dt / 1.2) >= 1)
                 prop.word = null;
+            if (prop.v)
+                cardboard(prop, this._b._k, dt, prop.onHit);
             prop.alpha = clamp(prop.alpha + (this._leaving ? -dt : dt) / FADE, 0, 1);
             if (this._leaving && !prop.alpha) {
                 this.prop = null;
@@ -344,75 +346,199 @@ function* present(s, b, k, area) {
     }
 }
 
+// Cardboard: light, a little springy, with loose flaps. Everything in cat units and seconds; `v` holds the speeds.
+const BOX_GRAVITY = 1500, BOX_BOUNCE = 0.34, BOX_GRIP = 6.5;
+
+function cardboard(p, k, dt, onHit) {
+    const {v} = p;
+    for (let n = Math.ceil(dt / 0.008), i = 0, h = dt / n; i < n; i++) {
+        const spring = (name, stiff, damp) => {
+            v[name] -= (stiff * stiff * p[name] + 2 * damp * stiff * v[name]) * h;
+            p[name] += v[name] * h;
+        };
+        if (p.lift > 0 || v.lift > 0) {
+            v.lift -= BOX_GRAVITY * h;
+            p.lift += v.lift * h;
+            p.tilt += v.tilt * h;
+            // Air gets under the flaps.
+            v.flap += clamp(-v.lift / 40, -10, 14) * h;
+            if (p.lift <= 0) {
+                const hit = -v.lift;
+                p.lift = 0;
+                v.lift = hit > 110 ? hit * BOX_BOUNCE : 0;
+                v.squash += hit * 0.0075;
+                v.flap -= hit * 0.02;
+                // It comes down on a corner and is thrown over to the other one.
+                v.tilt = -v.tilt * 0.45 - p.tilt * 9;
+                onHit?.(hit);
+            }
+        } else {
+            spring('tilt', 17, 0.17);
+            v.slide *= Math.exp(-BOX_GRIP * h);
+        }
+        p.x += v.slide * k * h;
+        spring('squash', 30, 0.2);
+        spring('flap', 15, 0.13);
+    }
+    p.squash = clamp(p.squash, -0.12, 0.3);
+    p.y = p.ground - p.lift * k;
+}
+
+// A leap from where it is to (x, y), `high` cat units over the straight line. Ends when `until` says so.
+function* leap(b, x, y, high, seconds, until = () => false) {
+    const k = b._k, x0 = b.x, y0 = b.y + b._aloft * k, up0 = b._aloft;
+    for (let t = 0; t < seconds;) {
+        t += yield;
+        const u = Math.min(1, t / seconds), up = up0 * (1 - u) + 4 * high * u * (1 - u);
+        b.x = x0 + (x - x0) * u;
+        b._aloft = Math.max(0, up);
+        b.y = y0 + (y - y0) * u - b._aloft * k;
+        b._hop = 0.02 + 0.93 * u;
+        if (u > 0.4 && until(up))
+            break;
+    }
+}
+
 function* box(s, b, k, area) {
     const side = b.x - area.x > area.x + area.width - b.x ? -1 : 1;
     // On the far side of the cat, seen from the dot, if there is room.
     const away = b.x > b._px ? 1 : -1, fits = v => v > area.x + 70 * k && v < area.x + area.width - 70 * k;
-    const x = fits(b.x + away * 135 * k) ? b.x + away * 135 * k : b.x + side * 260 * k;
-    const y = clamp(b.y, area.y + 130 * k, area.y + area.height - 20 * k), top = y - 260 * k;
-    const p = s.put('box', x, top, {squash: 0, paw: 0, pawAngle: 0, land: 0});
+    const x = fits(b.x + away * 150 * k) ? b.x + away * 150 * k : b.x + side * 260 * k;
+    const y = clamp(b.y, area.y + 130 * k, area.y + area.height - 20 * k);
+    const turn = s._random() < 0.5 ? 1 : -1;
+    const p = s.put('box', x, y - 260 * k, {ground: y, lift: 260, tilt: 0.16 * turn, squash: 0, flap: 0.5, paw: 0, pawAngle: 0,
+        v: {lift: 0, tilt: -0.35 * turn, squash: 0, flap: 0, slide: 0}});
     b._errand = {x: b.x, y: b.y, speed: 0, near: 1000};
     b._gaze = p;
-    yield* pause(0.42, q => { p.y = top + (y - top) * q * q; });
-    p.y = y;
-    b._onSound('thump');
-    b._fright();
-    yield* pause(0.35, q => { p.squash = 0.16 * Math.cos(q * 9) * (1 - q); });
-    p.squash = 0;
-    yield* pause(0.7);
-    // A look at it from all sides would be wise. No.
-    b._errand = {x, y: y + 1, speed: 330, near: 3};
-    while (Math.abs(x - b.x) > 70 * k)
-        yield;
-    b._hop = 0.001;
-    b._gaze = {x, y: y + 100 * k};
-    while (Math.hypot(x - b.x, y - b.y) > 5 * k || b._hop)
-        yield;
-    b._onSound('pat');
+    let first = true;
+    p.onHit = hit => {
+        if (hit > 150)
+            b._onSound(first ? 'thump' : 'pat');
+        if (first)
+            b._fright();
+        first = false;
+    };
+    yield* pause(1.75);
+    // A look at it from all sides would be wise. No. It gets ready next to it...
+    const from = b.x > x ? 1 : -1;
+    yield* go(b, p.x + from * 118 * k, y + 1, 300, 3);
+    b._errand = {x: b.x, y: b.y, speed: 0, near: 1000};
+    b._gaze = {x: b.x - from * 400 * k, y: b.y + 60 * k};
+    b._alert = b._prowl = true;
+    yield* pause(0.62);
+    b._prowl = false;
+    // ...and in over the side. From the rim on, `boxed` says how deep it is: 1 = eyes over the edge.
     s._stubborn = true;
-    let depth = 0, want = 1, change = 0.9, busy = 0, cool = 0;
+    const inside = up => (22 - up) / 28;
+    yield* leap(b, p.x, y + 1, 60, 0.5, up => Math.abs(b.x - p.x) < 22 * k && up < 21);
+    let depth = inside(b._aloft), speed = 11;
+    b.y = y + 1;
+    b._aloft = b._hop = 0;
+    b._alert = false;
+    b._boxed = depth;
+    b._onSound('pat');
+    p.v.slide = -from * 95;
+    p.v.tilt += -from * 1.5;
+    p.v.squash += 2.6;
+    p.v.flap += 9;
+
+    let want = 1, change = 1.3, busy = 0, cool = 0;
+    // What the cat does in there, the box feels.
+    const sink = dt => {
+        const before = speed;
+        speed += ((want - depth) * 190 - 10.5 * speed) * dt;
+        depth += speed * dt;
+        if (depth > 2.1) {
+            depth = 2.1;
+            p.v.squash += Math.abs(speed) * 0.12;
+            speed *= -0.25;
+        }
+        p.v.squash += clamp((before - speed) * 0.03, -0.5, 0.5);
+        b._boxed = Math.max(0.05, depth);
+        b.x = p.x;
+    };
     const stay = s.between(...BOX_STAY);
     for (let t = 0; t < stay;) {
         const dt = yield;
         t += dt;
         // Eyes over the rim; now and then only the ears.
         if ((change -= dt) < 0) {
-            want = want === 1 ? s.between(1.6, 2) : 1;
-            change = want === 1 ? s.between(1.4, 2.6) : s.between(0.5, 1.1);
+            want = want === 1 ? s.between(1.6, 1.95) : 1;
+            change = want === 1 ? s.between(1.4, 2.6) : s.between(0.6, 1.2);
+            if (want > 1 && s._random() < 0.6) {
+                // It turns round in there, and the box hops with it.
+                p.v.lift = 95;
+                p.v.tilt = (s._random() < 0.5 ? 1 : -1) * 0.9;
+                p.lift = 0.01;
+                p.v.flap += 5;
+            }
         }
-        const dx = b._px - x, dy = b._py - (y - 42 * k), far = Math.hypot(dx, dy);
-        b._gaze = far < 420 * k ? {x: b._px, y: Math.max(b._py, y + 90 * k)} : {x, y: y + 100 * k};
+        const dx = b._px - p.x, dy = b._py - (y - 42 * k), far = Math.hypot(dx, dy);
+        b._gaze = far < 420 * k ? {x: b._px, y: Math.max(b._py, y + 90 * k)} : {x: p.x, y: y + 100 * k};
         cool -= dt;
         // Something comes close: out shoots a paw.
         if (far < 125 * k && far > 20 * k && cool < 0 && (b._still < 0.4 || b._held)) {
-            cool = 0.75;
+            cool = 0.85;
             p.reach = Math.min(1, far / (100 * k));
             p.pawAngle = Math.atan2(dy, dx);
             p.strike = 0.001;
             want = 1;
+            change = Math.max(change, 0.8);
         }
         if (p.strike) {
             const before = p.strike;
-            p.strike += dt / 0.34;
-            if (before < 0.4 && p.strike >= 0.4 && far < 125 * k) {
-                b._burst = b._wobble = 0.001;
-                b._onSound('pat');
+            p.strike += dt / 0.42;
+            if (before < 0.26 && p.strike >= 0.26) {
+                p.v.tilt += Math.sign(dx) * 1.1;
+                p.v.slide += Math.sign(dx) * 30;
+                p.v.flap += 5;
+                if (far < 125 * k) {
+                    b._burst = b._wobble = 0.001;
+                    b._onSound('pat');
+                }
             }
             if (p.strike >= 1)
                 p.strike = 0;
         }
-        p.paw = p.strike ? Math.sin(Math.PI * Math.min(1, p.strike < 0.4 ? p.strike / 0.8 : 0.5 + (p.strike - 0.4) / 1.2)) : 0;
-        depth += (want - depth) * (1 - Math.exp(-(want > depth ? 9 : 14) * dt));
-        b._boxed = depth;
-        p.squash = 0.012 * Math.sin(t * 23) * (depth > 1.4 ? 1 : 0);
+        // Out like a shot, a little too far, and back at leisure.
+        const q = p.strike;
+        p.paw = !q ? 0 : q < 0.26 ? 1.06 * (1 - (1 - q / 0.26) ** 3) : q < 0.42 ? 1.06 - 0.06 * smooth((q - 0.26) / 0.16) : 1 - smooth((q - 0.42) / 0.58);
+        sink(dt);
         // You have moved on to other things, so it does too.
         busy = b._still < 0.1 && far > 200 * k ? busy + dt : Math.max(0, busy - dt / 2);
         if (busy > 1.6)
             break;
     }
-    yield* pause(0.15, q => { b._boxed = depth * (1 - q); });
+    // Down for a run-up, and out on the side where you are.
+    p.paw = 0;
+    b._alert = true;
+    let out = b._px > p.x ? 1 : -1;
+    if (!fits(p.x + out * 130 * k))
+        out = -out;
+    want = 2;
+    for (let t = 0; t < 0.3;) {
+        const dt = yield;
+        t += dt;
+        b._gaze = {x: p.x + out * 400 * k, y: y + 60 * k};
+        sink(dt);
+    }
+    p.v.slide = -out * 70;
+    p.v.tilt -= out * 1.7;
+    p.v.squash += 2;
+    p.v.flap += 10;
+    for (speed = -9; depth > 0.12;) {
+        const dt = yield;
+        depth += speed * dt;
+        b._boxed = Math.max(0.05, depth);
+    }
     b._boxed = 0;
-    b._hop = 0.001;
+    b._aloft = 22 - 28 * depth;
+    b.y -= b._aloft * k;
+    yield* leap(b, p.x + out * 128 * k, y, 56, 0.46);
+    b._aloft = 0;
+    b.y = y;
+    b._onSound('pat');
+    yield* pause(0.25);
 }
 
 function* cup(s, b, k, area) {

@@ -165,13 +165,27 @@ function drawGift(cr, {what, held, dir, t}) {
 }
 
 // The cat sits between the back of it and the front.
-function drawBox(cr, {squash, paw, pawAngle, reach = 1}, front, coat) {
+function drawBox(cr, {squash, paw, pawAngle, reach = 1, tilt = 0, flap = 0, lift = 0}, front, coat) {
     const h = 40 * (1 - squash), w = 1 + squash * 0.5;
-    cr.scale(w, 1);
     if (!front) {
-        shadow(cr, 62, 15, 0.26);
+        const far = Math.min(1, lift / 95);
+        cr.save();
+        cr.translate(0, lift);
+        shadow(cr, 62 * (1 - 0.4 * far), 15 * (1 - 0.4 * far), 0.26 * (1 - far));
+        cr.restore();
+    }
+    // It rocks on the edge it leans to.
+    const foot = 48 * Math.sign(tilt);
+    cr.translate(foot, 8);
+    cr.rotate(tilt);
+    cr.translate(-foot, -8);
+    // Squeezed towards the floor, and wider for it.
+    cr.scale(w, 1);
+    // Flaps hang on their folds: 0 = at rest, 1 = up in the air.
+    const up = Math.max(-0.7, Math.min(1.3, flap));
+    if (!front) {
         sticker(cr, [
-            [() => area(cr, [-40, -h - 12], [40, -h - 12], [33, -h - 27], [-46, -h - 25]), CARD_LIGHT],
+            [() => area(cr, [-40, -h - 12], [40, -h - 12], [33 + 4 * up, -h - 27 - 11 * up], [-46 + 6 * up, -h - 25 - 12 * up]), CARD_LIGHT],
             [() => area(cr, [-40, -10], [40, -10], [40, -h - 12], [-40, -h - 12]), CARD_DARK],
         ]);
         cr.setSourceRGB(...CARD_DARK);
@@ -181,7 +195,7 @@ function drawBox(cr, {squash, paw, pawAngle, reach = 1}, front, coat) {
     }
     if (paw > 0) {
         // Out over the rim, in the cat's own colours.
-        const l = (18 + 82 * reach) * paw, ax = cos(pawAngle), ay = sin(pawAngle), x = 16 * ax, y = -h - 4;
+        const l = (18 + 82 * reach) * paw, ax = cos(pawAngle), ay = sin(pawAngle), x = 16 * ax, y = -h + 16;
         const arm = () => lines(cr, [x, y], [x + ax * l * 0.6, y + ay * l * 0.6 - 7 * paw], [x + ax * l, y + ay * l]);
         cr.setLineCap(Cairo.LineCap.ROUND);
         cr.setLineJoin(Cairo.LineJoin.ROUND);
@@ -193,10 +207,10 @@ function drawBox(cr, {squash, paw, pawAngle, reach = 1}, front, coat) {
         }
     }
     sticker(cr, [
-        [() => area(cr, [-40, -h - 12], [-48, -h + 8], [-66, -h + 14], [-59, -h - 7]), CARD_LIGHT],
-        [() => area(cr, [40, -h - 12], [48, -h + 8], [66, -h + 14], [59, -h - 7]), CARD_LIGHT],
+        [() => area(cr, [-40, -h - 12], [-48, -h + 8], [-66 + 7 * up, -h + 14 - 30 * up], [-59 + 9 * up, -h - 7 - 24 * up]), CARD_LIGHT],
+        [() => area(cr, [40, -h - 12], [48, -h + 8], [66 - 7 * up, -h + 14 - 30 * up], [59 - 9 * up, -h - 7 - 24 * up]), CARD_LIGHT],
         [() => area(cr, [-48, 8], [48, 8], [48, -h + 8], [-48, -h + 8]), CARD],
-        [() => area(cr, [-48, -h + 8], [48, -h + 8], [53, -h + 21], [-53, -h + 21]), CARD_LIGHT],
+        [() => area(cr, [-48, -h + 8], [48, -h + 8], [53 + 2 * up, -h + 21 - 11 * up], [-53 - 2 * up, -h + 21 - 11 * up]), CARD_LIGHT],
     ]);
     // A label: this way up. More or less.
     cr.setSourceRGB(...CARD_DARK);

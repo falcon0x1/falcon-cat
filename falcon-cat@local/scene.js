@@ -2,6 +2,9 @@
 import {drawDust, drawHearts, drawStars, drawSweat, drawWord, drawZs} from './effects.js';
 import {drawCat} from './rig.js';
 
+/** How far below the ground outside the cat is drawn, in cat units. */
+const boxDepth = boxed => 28 * boxed - 22;
+
 /**
  * @param {Cairo.Context} cr - origin at the cat's feet, in cat units
  * @param {CatBrain} brain
@@ -16,11 +19,11 @@ export function paintScene(cr, brain, coat) {
         cr.save();
         cr.moveTo(-100, -200);
         cr.lineTo(100, -200);
-        cr.lineTo(100, 0);
-        cr.lineTo(-100, 0);
+        for (const [x, y] of [[100, -46], [43, -46], [43, 0], [-43, 0], [-43, -46], [-100, -46]])
+            cr.lineTo(x, y);
         cr.closePath();
         cr.clip();
-        cr.translate(0, 6 * brain.boxed + 22 * Math.max(0, brain.boxed - 1));
+        cr.translate(0, boxDepth(brain.boxed));
         drawCat(cr, pose, coat);
         cr.restore();
     } else {

@@ -191,6 +191,26 @@ await sleep(300);
 ok((await cat()).shown, '  and comes back');
 
 await panelShot('p1-midnight');
+const picture = selector => panel.evaluate(s => document.querySelector(s + ' canvas').toDataURL(), selector);
+const alive = async () => {
+    const all = ['.cat', '.mood[data-id=calm]', '.mood[data-id=playful]', '.mood[data-id=crazy]', ...['mouse', 'present', 'box', 'cup', 'tail', 'midnight'].map(id => `.sticker[data-id=${id}]`)];
+    const seen = all.map(() => new Set());
+    for (let i = 0; i < 8; i++) {
+        for (const [j, s] of all.entries())
+            seen[j].add(await picture(s));
+        await panel.mouse.move(60 + 30 * i, 120);
+        await sleep(150);
+    }
+    return seen.filter(s => s.size > 1).length;
+};
+const moving = await alive();
+ok(moving === 10, `the pictures in the panel move (${moving} of 10)`);
+await panel.emulateMedia({reducedMotion: 'reduce'});
+await sleep(200);
+ok(await alive() === 0, '  but not for who asked Windows for less motion');
+await panel.emulateMedia({reducedMotion: 'no-preference'});
+await sleep(200);
+ok(await alive() > 8, '  and they start again');
 await choose('coat', 'shadow');
 await sleep(300);
 await shot('5-shadow');
@@ -347,6 +367,7 @@ ok(Math.hypot(c.x - at[0], c.y - at[1]) < 130, 'comes back to the pointer when i
 await panel.keyboard.press('Escape');
 await settle();
 ok(await panel.evaluate(() => ['home', 'more'].every(id => { const e = document.getElementById(id), was = e.hidden; e.hidden = false; const fits = e.scrollWidth <= e.clientWidth; e.hidden = was; return fits; })) && await panel.evaluate(() => { const e = document.getElementById('home'); return e.scrollHeight <= e.clientHeight; }), 'everything fits in the panel');
+ok(await panel.evaluate(() => ['small', 'big'].every(id => document.getElementById(id).clientHeight <= 40)), '  with small pictures');
 ok(await panel.evaluate(() => window.fake.hidden), 'Escape closes the panel');
 await pick('Settings');
 ok(await page.evaluate(() => window.fake.opened), 'the menu opens it as well');

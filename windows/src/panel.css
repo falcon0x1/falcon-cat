@@ -55,6 +55,8 @@ footer { display: flex; align-items: center; justify-content: space-between; pad
 
 #size { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; height: 38px; }
 [type=range] { height: 24px; margin: 0; appearance: none; background: none; }
+#small { width: 26px; height: 26px; }
+#big { width: 44px; height: 40px; }
 #range { flex: 1; min-width: 0; align-self: center; }
 #volume { width: 84px; }
 [type=range]::-webkit-slider-runnable-track {

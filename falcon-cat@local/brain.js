@@ -22,7 +22,7 @@ const STRETCH_IF_SLEPT = 5;
 const FOLLOW_RATE = 8.5;     // 1/s, how eagerly it closes the gap
 const MAX_SPEED = 5600;      // px/s
 const MAX_POINTER_SPEED = 3000;
-const SWAT_TIME = 0.42, ROLL_TIME = 1.7, STRETCH_TIME = 1.4, MEOW_TIME = 0.55, BLINK_TIME = 0.17;
+const SWAT_TIME = 0.42, BIG_SWAT_TIME = 0.54, ROLL_TIME = 1.7, STRETCH_TIME = 1.4, MEOW_TIME = 0.55, BLINK_TIME = 0.17;
 const SWAT_HIT = 0.4;        // the paw is on the ground here; it stays while the button is held
 const SHAKE_TURNS = 5, SHAKE_WINDOW = 1.0, SHAKE_MIN_PX = 30, SHAKE_COOLDOWN = 2;
 const SPIN_TIME = 1.15, DIZZY_TIME = 1.5, SHAKE_OFF_TIME = 0.7; // round and round, on its back, then clears its head
@@ -62,6 +62,14 @@ const smooth = (lo, hi, v) => {
 const wrap = a => a - TAU * Math.round(a / TAU);
 const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const toward = (from, to, step) => from < to ? Math.min(to, from + step) : Math.max(to, from - step);
+
+/** A weight on a spring: `at` swings back to 0, `v` is its speed. */
+function swing(o, stiff, damp, dt) {
+    for (let n = Math.ceil(dt / 0.01), i = 0; i < n; i++) {
+        o.v -= (stiff * stiff * o.at + 2 * damp * stiff * o.v) * dt / n;
+        o.at += o.v * dt / n;
+    }
+}
 
 export class CatBrain {
     /**
@@ -125,6 +133,9 @@ export class CatBrain {
         this._strokeDir = 1;
         this._petLeft = this._happy = 0;
         this._hop = 0;
+        this._aloft = 0;
+        this._soft = {lean: {at: 0, v: 0}, bend: {at: 0, v: 0}, squish: {at: 0, v: 0}, x: this.x, y: this.y, yaw: 0, vx: 0, vy: 0, flying: false};
+        this._yawV = 0;
         this._sinceHop = HOP_COOLDOWN;
         this._fuss = this._stalk = this._crouch = 0;
         this._sinceStalk = STALK_COOLDOWN;
@@ -311,7 +322,8 @@ export class CatBrain {
             this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing ||
             this._reach > 0 && this._reach < 1 || this._jump || this._tired || this._puzzled || this._angry || this._word.age || this._wobble || this._pinned ||
             this._tug || this._over || this._dangle > 0 && this._dangle < 1;
-        return busy ? Infinity : 30;
+        const swaying = this._aloft || [this._soft.lean, this._soft.bend, this._soft.squish].some(o => Math.abs(o.at) + Math.abs(o.v) / 15 > 0.02);
+        return busy || swaying ? Infinity : 30;
     }
 
     press() {
@@ -355,7 +367,7 @@ export class CatBrain {
         }
         // A quick second click swats with the other paw.
         if (!this._swat || this._swat > 0.55) {
-            this._swatSide = -this._swatSide;
+            this._swatSide = this._nextPaw;
             this._swat = 0.01;
             this._slamming = false;
             this._both = 0;
@@ -455,6 +467,44 @@ export class CatBrain {
         this._play(dt);
         this._settle(dt);
         this._fidget(dt);
+        this._soften(dt);
+    }
+
+    // Flesh is slower than bones: it comes after when the cat sets off, turns or stops, and swings out.
+    _soften(dt) {
+        const s = this._soft, k = this._k;
+        // Left in the air when a story broke off.
+        if (this._aloft && !this._surprises.playing) {
+            const fall = Math.min(this._aloft, 420 * dt);
+            this._aloft -= fall;
+            this.y += fall * k;
+        }
+        if (this._lithe) {
+            // A warp is not a push.
+            const most = 900, vx = clamp((this.x - s.x) / dt / k, -most, most), vy = clamp((this.y - s.y) / dt / k / GROUND, -most, most);
+            const push = (vx - s.vx) * Math.cos(this._yaw) + (vy - s.vy) * Math.sin(this._yaw);
+            s.vx = vx;
+            s.vy = vy;
+            s.lean.at -= clamp(push / 420, -0.5, 0.5);
+            s.bend.at -= wrap(this._yaw - s.yaw);
+        }
+        s.x = this.x;
+        s.y = this.y;
+        s.yaw = this._yaw;
+        swing(s.lean, 13, 0.42, dt);
+        swing(s.bend, 11, 0.5, dt);
+        for (const [o, most] of [[s.lean, 1], [s.bend, 1]]) {
+            if (Math.abs(o.at) > most) {
+                o.at = clamp(o.at, -most, most);
+                o.v = 0;
+            }
+        }
+        // Long in the air, flat for a moment when it comes down.
+        const flying = !!(this._hop || this._jump || this._over || this._aloft);
+        if (flying !== s.flying)
+            s.squish.v += flying ? -1.6 : 3.4;
+        s.flying = flying;
+        swing(s.squish, 19, 0.3, dt);
     }
 
     _sensePointer(dt, px, py) {
@@ -736,7 +786,7 @@ export class CatBrain {
             vy = ey / left * v;
         }
         // Speeds up like an animal but brakes at once, or it would overrun the dot.
-        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe ? 7.5 : 12 : 50;
+        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe ? 7.5 : 12 : this._lithe ? 26 : 50;
         this._vx = ease(this._vx, vx, grip, dt);
         this._vy = ease(this._vy, vy, grip, dt);
         this.x += this._vx * dt;
@@ -846,9 +896,17 @@ export class CatBrain {
         else if (asleep || Math.abs(off) < 0.05)
             this._turning = false;
         if (this._turning) {
-            const rate = settled ? 5 : this._lithe ? 9 : 11;
-            this._yaw += clamp(off * (1 - Math.exp(-rate * dt)), -13 * dt, 13 * dt);
+            if (this._lithe) {
+                // It winds into a turn and out of it.
+                const w = settled ? 8 : 15;
+                this._yawV = clamp(this._yawV + (w * w * off - 1.9 * w * this._yawV) * Math.min(dt, 0.03), -12, 12);
+                this._yaw += this._yawV * dt;
+            } else {
+                this._yaw += clamp(off * (1 - Math.exp(-(settled ? 5 : 11) * dt)), -13 * dt, 13 * dt);
+            }
             this._yaw = wrap(this._yaw);
+        } else {
+            this._yawV = 0;
         }
 
         if (this._hauling)
@@ -884,7 +942,10 @@ export class CatBrain {
         if (this._swat && this._nap < 0.4) {
             const before = this._swat;
             this._swat = advance(this._swat, this._slamming ? SLAM_TIME : this._frenzy ? FRENZY_SWAT_TIME
-                : this._slamNext ? SWAT_TIME / 2.2 : SWAT_TIME);
+                : this._slamNext ? SWAT_TIME / 2.2 : this._lithe ? BIG_SWAT_TIME : SWAT_TIME);
+            // Its whole weight comes down with the paw.
+            if (this._lithe && before <= SWAT_HIT && this._swat > SWAT_HIT && !this._patting)
+                this._soft.squish.v += 2;
             if (before <= SWAT_HIT && this._swat > SWAT_HIT && !this._patting && !this._walking && !this._silly && this._clicks.length)
                 this._onSound('pat');
             if (before <= SWAT_HIT && this._swat > SWAT_HIT && !this._hauling && !this._walking && !this._silly && (this._clicks.length || this._patting)) {
@@ -907,7 +968,7 @@ export class CatBrain {
             if (!this._swat) {
                 this._slamming = this._missing = this._patting = false;
                 if (this._frenzy && !this._walking && !this._silly) {
-                    this._swatSide = -this._swatSide;
+                    this._swatSide = this._nextPaw;
                     this._swat = 0.01;
                 } else if (this._slamNext && !this._walking && !this._silly) {
                     this._slamming = true;
@@ -918,7 +979,7 @@ export class CatBrain {
             // You keep clicking? Then the other paw waits in the air for the next one.
             this._clicks = this._clicks.filter(t => this._t - t < READY_WINDOW);
             if (!this._swat && this._clicks.length >= READY_CLICKS && !this._walking && !this._silly && !this._tired) {
-                this._swatSide = -this._swatSide;
+                this._swatSide = this._nextPaw;
                 this._ready = READY_TIME;
             }
         }
@@ -1051,7 +1112,7 @@ export class CatBrain {
             if (this._pats && !this._swat && (this._patWait -= dt) <= 0) {
                 this._pats--;
                 this._patWait = PAT_GAP;
-                this._swatSide = -this._swatSide;
+                this._swatSide = this._nextPaw;
                 this._swat = 0.01;
                 this._patting = true;
             }
@@ -1150,7 +1211,17 @@ export class CatBrain {
             headYaw: this._headYaw,
             headPitch: this._headPitch,
             tail: this._tail,
+            lean: clamp(this._soft.lean.at, -1, 1),
+            bend: clamp(this._soft.bend.at, -1, 1),
+            squish: clamp(this._soft.squish.at, -0.25, 0.25),
+            aloft: this._aloft,
         };
+    }
+
+    // The other one each time. Half turned, a supple cat takes the one you can see when it is up.
+    get _nextPaw() {
+        const seen = -Math.sin(this._yaw) * Math.cos(this._yaw);
+        return this._lithe && Math.abs(seen) > 0.3 ? Math.sign(seen) : -this._swatSide;
     }
 
     /** The raised paw: up quickly, held, and down again if no click comes. */
