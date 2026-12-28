@@ -2,6 +2,8 @@ name: Windows
 
 on:
   push:
+    branches: ['**']
+    tags: ['windows-v*']
     paths: ['windows/**', 'falcon-cat@local/**', '.github/workflows/windows.yml']
   workflow_dispatch:
 
@@ -44,3 +46,26 @@ jobs:
           name: Falcon-Cat-Windows
           path: windows/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+  # A tag such as windows-v0.1.2 puts the installer that was just tested on the Releases page.
+  release:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Falcon-Cat-Windows
+          path: installer
+      - run: |
+          version=${TAG#windows-v}
+          test "$version" = "$(jq -r .version windows/src-tauri/tauri.conf.json)"
+          file="Falcon-Cat-Windows-$version-setup.exe"
+          mv installer/*.exe "$file"
+          gh release create "$TAG" "$file" --verify-tag --title "Falcon Cat $version for Windows" --notes-file windows/RELEASE.md

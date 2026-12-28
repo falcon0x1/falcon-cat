@@ -78,6 +78,9 @@ The same cat for Windows 10 and 11, in `windows/`. It is a first trial version. 
 notification area by the clock (perhaps behind the little `^`), with the same menu, plus
 **Start with Windows** and **Quit**.
 
+**[Download the installer](https://github.com/falcon0x1/falcon-cat/releases/latest)**, open it, then start Falcon Cat
+from the Start menu.
+
 Windows warns about an unknown publisher the first time, because the installer is not signed:
 **More info**, then **Run anyway**.
 
