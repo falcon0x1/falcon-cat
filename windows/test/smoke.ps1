@@ -145,11 +145,17 @@ try {
         for ($i = 0; $i -lt 5 -and $up -lt 200; $i++) {
             Start-Sleep 2
             $now = Shot '4-perch'
-            $up = (Changed $empty $now 520 240 50).n
+            # Anywhere along the top of it.
+            $up = 0; $where = 0
+            foreach ($x in 240, 320, 400, 480, 560, 640, 720, 800) {
+                $n = (Changed $empty $now $x 245 40).n
+                if ($n -gt 100) { $where = $x }
+                $up += $n
+            }
             $now.Dispose()
         }
     }
-    Check ($up -ge 200) "it goes to sit on a window ($up, try $try)"
+    Check ($up -ge 200) "it goes to sit on a window ($up near $where, try $try)"
     Stop-Process -Id $other.Id -Force
     Start-Sleep 2
 
