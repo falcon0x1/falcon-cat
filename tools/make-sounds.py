@@ -136,6 +136,40 @@ def pat():
     return body + 0.4 * fur / np.abs(fur).max()
 
 
+def squeak():
+    n = int(SR * 0.15)
+    t = np.linspace(0, 1, n)
+    f = curve(t, (0, 2300), (0.35, 3300), (0.6, 2900), (1, 2500)) * (1 + 0.01 * waver(n, 0.004))
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(phase) + 0.3 * np.sin(2 * phase) + 0.1 * np.sin(3 * phase)
+    return room(x * curve(t, (0, 0), (0.15, 1), (0.6, 0.7), (1, 0)), 0.1)
+
+
+def thump():
+    """An empty cardboard box lands."""
+    n = int(SR * 0.26)
+    s = np.arange(n) / SR
+    x = sum(g * np.sin(2 * np.pi * f * s) * np.exp(-s / d) for f, d, g in [(105, 0.05, 1), (178, 0.035, 0.7), (290, 0.025, 0.4)])
+    card = band(rng.standard_normal(n), 250, 1800) * np.exp(-s / 0.03)
+    return room(x + 0.8 * card / np.abs(card).max(), 0.1)
+
+
+def crash():
+    """A cup on a hard floor: a knock, then the pieces ring, each a little later."""
+    n = int(SR * 0.8)
+    x = np.zeros(n)
+    s = np.arange(int(SR * 0.03)) / SR
+    knock = band(rng.standard_normal(len(s)), 500, 9000) * np.exp(-s / 0.006)
+    x[:len(s)] += 1.6 * knock / np.abs(knock).max()
+    for i in range(22):
+        at, f = 0.004 + 0.42 * rng.random() ** 2.2, 1900 + 5200 * rng.random()
+        m = int(SR * 0.16)
+        s = np.arange(m) / SR
+        ring = sum(np.sin(2 * np.pi * f * r * s + rng.random() * 6) * g for r, g in [(1, 1), (1.52, 0.6), (2.31, 0.3)]) * np.exp(-s / (0.012 + 0.03 * rng.random()))
+        x[int(at * SR):int(at * SR) + m] += ring * (0.55 * np.exp(-at / 0.2))
+    return room(x, 0.12)
+
+
 save("meow", meow(0.72, [(0, 520), (0.2, 660), (0.45, 700), (0.75, 630), (1, 470)], 1), 0.5)
 save("meow-2", meow(0.5, [(0, 600), (0.3, 780), (0.6, 800), (1, 640)], 1.06), 0.45)
 save("meow-3", meow(0.95, [(0, 470), (0.15, 600), (0.35, 720), (0.6, 640), (0.85, 560), (1, 420)], 0.95), 0.5)
@@ -143,3 +177,6 @@ save("chirp", chirp(0.32, [(0, 380), (0.5, 470), (1, 760)], 28), 0.4)
 save("chirp-2", chirp(0.24, [(0, 450), (0.5, 560), (1, 900)], 31), 0.36)
 save("purr", purr(), 0.42)
 save("pat", pat(), 0.3)
+save("squeak", squeak(), 0.22)
+save("thump", thump(), 0.35)
+save("crash", crash(), 0.32)

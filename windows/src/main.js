@@ -3,6 +3,7 @@ import {COATS, EYES, OUTLINES} from './cat/coats.js';
 import {DOTS} from './cat/dot.js';
 import {POINTERS} from './cat/pointers.js';
 import {soundFile} from './cat/sounds.js';
+import {SPIRITS, SURPRISES} from './cat/surprises.js';
 import {Overlay} from './overlay.js';
 
 const {core: {invoke}, event: {listen}, menu: {Menu}, tray: {TrayIcon}} = window.__TAURI__;
@@ -10,7 +11,7 @@ const {core: {invoke}, event: {listen}, menu: {Menu}, tray: {TrayIcon}} = window
 const SIZES = [['Tiny', 48], ['Small', 64], ['Normal', 84], ['Big', 110], ['Huge', 150], ['Giant', 200]];
 const DEFAULTS = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
-    funny: true, climbs: true, keepPointer: false, sounds: false,
+    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, keepPointer: false, sounds: false,
 };
 
 const load = () => {
@@ -69,7 +70,7 @@ function setCursor(id, size, hotspot, pixels) {
     send();
 }
 
-const overlay = new Overlay(document.getElementById('cat'), {
+const overlay = new Overlay(['behind', 'cat', 'front'].map(id => document.getElementById(id)), {
     readPointer: () => invoke('read_pointer'),
     sleep: () => invoke('sleep').catch(console.error),
     restoreCursors,
@@ -84,43 +85,59 @@ function change(changes) {
 }
 
 const line = {item: 'Separator'};
-const toggle = (text, key, after = () => {}) => ({
-    text, checked: settings[key], action: () => {
+const toggle = (text, key, {enabled = true, inverted = false, after = () => {}} = {}) => ({
+    text, enabled, checked: settings[key] !== inverted, action: () => {
         change({[key]: !settings[key]});
         after();
     },
 });
-const choice = (label, key, options) => ({
-    text: `${label}: ${options.find(([, id]) => id === settings[key])?.[0] ?? settings[key]}`,
+const choice = (label, key, options, enabled = true) => ({
+    text: `${label}: ${options.find(([, id]) => id === settings[key])?.[0] ?? settings[key]}`, enabled,
     items: options.map(([text, id]) => ({text, checked: id === settings[key], action: () => change({[key]: id})})),
 });
 const named = list => list.map(({name, id}) => [name, id]);
+const surprise = ({id, name}) => {
+    const {surprises} = settings, on = surprises.includes(id);
+    return {text: name, checked: on, action: () => change({surprises: on ? surprises.filter(s => s !== id) : [...surprises, id]})};
+};
 
 let menu = null;
 async function showMenu() {
     const autostart = await invoke('plugin:autostart|is_enabled').catch(() => false);
+    // What cannot do anything right now is greyed out.
+    const on = !settings.paused, lively = settings.spirit !== 'calm';
     const next = await Menu.new({
         items: [
-            toggle('Pause the cat', 'paused'),
+            toggle('Show the cat', 'paused', {inverted: true}),
             line,
-            choice('Coat', 'coat', named(COATS)),
-            choice('Eyes', 'eyes', named(EYES)),
-            choice('Outline', 'outline', named(OUTLINES)),
-            choice('Size', 'size', SIZES),
-            choice('Dot', 'dot', named(DOTS)),
-            choice('Resize, link and text', 'pointer', named(POINTERS)),
+            choice('Cat', 'coat', named(COATS), on),
+            choice('Mood', 'spirit', SPIRITS.map(({name, id, about}) => [`${name} (${about[0].toLowerCase()}${about.slice(1)})`, id]), on),
+            choice('Size', 'size', SIZES, on),
+            toggle('Sounds', 'sounds', {enabled: on, after: () => play('meow')}),
             line,
-            toggle('Funny clicks', 'funny'),
-            toggle('Sits on windows', 'climbs'),
-            toggle('Keep the normal pointer', 'keepPointer'),
-            toggle('Sounds', 'sounds', () => play('meow')),
+            {text: 'Surprise me', enabled: on && settings.surprises.length > 0, action: () => overlay.surprise()},
             {
-                text: 'Start with Windows', checked: autostart, action: async () => {
-                    await invoke(`plugin:autostart|${autostart ? 'disable' : 'enable'}`).catch(console.error);
-                    await showMenu();
-                },
+                text: 'Settings', items: [
+                    choice('Eyes', 'eyes', named(EYES)),
+                    choice('Outline', 'outline', named(OUTLINES)),
+                    line,
+                    toggle('A dot instead of the arrow', 'keepPointer', {inverted: true}),
+                    choice('Colour of the dot', 'dot', named(DOTS), !settings.keepPointer),
+                    choice('Resize, link and text', 'pointer', named(POINTERS), !settings.keepPointer),
+                    line,
+                    toggle('Funny clicks', 'funny', {enabled: lively}),
+                    toggle('Sits on windows', 'climbs'),
+                    {text: 'Surprises', enabled: lively, items: SURPRISES.map(surprise)},
+                    line,
+                    {
+                        text: 'Start with Windows', checked: autostart, action: async () => {
+                            await invoke(`plugin:autostart|${autostart ? 'disable' : 'enable'}`).catch(console.error);
+                            await showMenu();
+                        },
+                    },
+                    {text: 'Reset everything', action: () => change({...DEFAULTS, paused: settings.paused})},
+                ],
             },
-            line,
             {text: 'Quit', action: () => invoke('quit')},
         ],
     });

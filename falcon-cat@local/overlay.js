@@ -14,6 +14,7 @@ import {CatBrain} from './brain.js';
 import {dress} from './coats.js';
 import {dotStyle, drawDot, drawNudge, isArrow} from './dot.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
+import {PROP_EXTENT, drawProp} from './props.js';
 import {EXTENT} from './rig.js';
 import {paintScene} from './scene.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
@@ -50,11 +51,13 @@ export class Overlay {
      * @param {string} params.pointer - an id from pointers.js
      * @param {boolean} params.funny - jokes when you click
      * @param {boolean} params.climbs - goes to sit on windows
+     * @param {string[]} params.surprises - ids from surprises.js
+     * @param {string} params.spirit - an id from surprises.js
      * @param {number} params.size - standing height in pixels
      * @param {boolean} params.keepPointer - leave the normal pointer visible
-     * @param {Function} params.onSound - called with 'meow', 'purr', 'chirp' or 'pat'
+     * @param {Function} params.onSound - called with a name from sounds.js
      */
-    constructor({coat, eyes, outline, dot, pointer, funny, climbs, size, keepPointer, onSound}) {
+    constructor({coat, eyes, outline, dot, pointer, funny, climbs, surprises, spirit, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
@@ -77,10 +80,20 @@ export class Overlay {
         this._brain = new CatBrain({size, onSound});
         this._brain.setFunny(funny);
         this._brain.setClimbs(climbs);
+        this._brain.setSurprises(surprises, spirit);
         this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.place(...global.get_pointer());
 
         this._cat = new Canvas((cr, w, h) => this._paintCat(cr, w, h));
+        // The things of a surprise: what is behind the cat, and what is in front of it.
+        this._props = [false, true].map(front => new Canvas((cr, w, h) => {
+            const {prop} = this._brain;
+            if (!prop)
+                return;
+            cr.scale(w / (PROP_EXTENT.left + PROP_EXTENT.right), h / (PROP_EXTENT.up + PROP_EXTENT.down));
+            cr.translate(PROP_EXTENT.left, PROP_EXTENT.up);
+            drawProp(cr, prop, front, this._coat);
+        }));
         this._dot = new Canvas((cr, w, h) => {
             cr.scale(w / POINTER_SIZE, h / POINTER_SIZE);
             cr.translate(POINTER_SIZE / 2, POINTER_SIZE / 2);
@@ -97,7 +110,9 @@ export class Overlay {
         });
         this._dot.set_size(POINTER_SIZE, POINTER_SIZE);
         // Straight on the stage: above windows, menus and the overview alike.
+        global.stage.add_child(this._props[0]);
         global.stage.add_child(this._cat);
+        global.stage.add_child(this._props[1]);
         global.stage.add_child(this._dot);
 
         this._timeline = new Clutter.Timeline({actor: global.stage, duration: 1000, repeat_count: -1});
@@ -127,6 +142,7 @@ export class Overlay {
         this._holdPointer(false);
         this._holdUnredirect(false);
         this._cat.destroy();
+        this._props.forEach(p => p.destroy());
         this._dot.destroy();
     }
 
@@ -168,6 +184,16 @@ export class Overlay {
         this._brain.setClimbs(climbs);
     }
 
+    setSurprises(ids, spirit) {
+        this._brain.setSurprises(ids, spirit);
+    }
+
+    /** Play a surprise as soon as the pointer rests. */
+    surprise() {
+        this._brain.surprise();
+        this._wake();
+    }
+
     setSize(size) {
         this._size = size;
         this._brain.setSize(size);
@@ -175,6 +201,11 @@ export class Overlay {
         this._cat.set_size(
             Math.ceil((EXTENT.left + EXTENT.right) * k),
             Math.ceil((EXTENT.up + EXTENT.down) * k));
+        for (const canvas of this._props) {
+            canvas.set_size(
+                Math.ceil((PROP_EXTENT.left + PROP_EXTENT.right) * k),
+                Math.ceil((PROP_EXTENT.up + PROP_EXTENT.down) * k));
+        }
         this._cat.queue_repaint();
         this._wake();
     }
@@ -258,6 +289,7 @@ export class Overlay {
     _syncVisible() {
         const show = this._hiders.size === 0;
         this._cat.visible = show;
+        this._props.forEach(p => { p.visible = show && !!this._brain.prop; });
         const ours = this._shape?.kind === 'arrow' || canDraw(this._shape) && this._pointer !== 'system';
         const dot = show && ours && !this._keepPointer;
         this._dot.visible = dot;
@@ -380,6 +412,8 @@ export class Overlay {
             this._dot.queue_repaint();
 
         this._brain.setWindow(this._brain.atRest ? this._windowEdge() : null);
+        if (this._brain.resting)
+            this._brain.setArea(this._freeArea());
         this._brain.step(dt, px, py);
         if (this._burst !== this._brain.burst || this._squash !== this._brain.squash || this._brain.nudge) {
             this._burst = this._brain.burst;
@@ -391,8 +425,29 @@ export class Overlay {
         if (now - this._lastPaint > 1 / MAX_REPAINT_HZ - 0.002) {
             this._lastPaint = now;
             this._cat.queue_repaint();
+            this._showProps(k);
         }
         this._shiftGear();
+    }
+
+    _showProps(k) {
+        const {prop} = this._brain;
+        for (const canvas of this._props) {
+            canvas.visible = !!prop;
+            if (!prop)
+                continue;
+            canvas.set_translation(prop.x - PROP_EXTENT.left * k, prop.y - PROP_EXTENT.up * k, 0);
+            canvas.queue_repaint();
+        }
+    }
+
+    // The screen the pointer is on, without the top bar; null while something fills it.
+    _freeArea() {
+        const {layoutManager} = Main, monitor = layoutManager.currentMonitor;
+        if (!monitor || monitor.inFullscreen || Main.overview.visible)
+            return null;
+        const {x, y, width, height} = layoutManager.getWorkAreaForMonitor(monitor.index);
+        return {x, y, width, height};
     }
 
     // The top of the window in use, if a cat fits between it and the top of the screen.

@@ -38,6 +38,19 @@ To remove it: `./install.sh --remove`
 | stop for a bit longer | yawns, lies down and naps |
 | nudge it after a long nap | stretches |
 
+Leave the mouse alone for a moment and, now and then, something happens:
+
+| Surprise | |
+| --- | --- |
+| A mouse | runs by, and the cat goes after it. It catches it one time; the next it slips and gets a tongue stuck out at it |
+| Presents | it walks off and comes back with a fish, a sock or a ball of wool for you. Move the mouse to say thank you |
+| A cardboard box | falls from the sky, and the cat gets in. Come close and out shoots a paw |
+| Pushes a cup | off the top of a window, looking straight at you |
+| Fights its tail | the tail started it |
+| Midnight madness | after twelve at night: across the screen and back, for no reason |
+
+Move on and it drops everything and comes along. There are no surprises while you type, or while something fills the screen.
+
 The centre of the dot is exactly where you click. The cat keeps to one side so it does not
 cover it, and clicks go straight through the cat.
 
@@ -55,21 +68,17 @@ Any other shape, such as "not allowed" or a drawing app's brush, is shown by the
 
 ## The cat icon in the top bar
 
-- **Pause the cat**: normal pointer back, cat gone.
-- **Coat** and **Size**: eight cats, 48 to 200 pixels tall. Shadow is plain black, slim and
-  tall-eared.
-- **Eyes**: bright ones with a sparkle, or thin rings. They match the cat unless you pick one.
-- **Outline**: the light edge round the cat, which keeps it visible on dark windows. Every cat has it
-  except Shadow, unless you switch it on or off.
-- **Dot**: the colour of the dot. It matches the cat unless you pick black, white, gold or a red,
-  green or blue laser.
-- **Resize, link and text**: what the pointer turns into there. Paws, a tail, the dot with small
-  signs, or your system's own.
-- **Funny clicks**: switch it off for one plain swat per click.
-- **Keep the normal pointer**: the cat follows your usual pointer instead of a dot.
-- **Sits on windows**: when you leave the mouse alone for a while, it may go and sit on top of the window you
-  are using, tail hanging down, until you move again. Not on a maximized window: there is no room above it.
-- **Sounds**: meow, chirp, purr and a soft pat. Off by default.
+- **Show the cat**: off means your normal pointer back and no cat.
+- **Cat**: eight of them. Shadow is plain black, slim and tall-eared.
+- **Mood**: *Calm* makes no jokes and no surprises, *Playful* has a surprise every few minutes, *Crazy* one every
+  minute or so.
+- **Size** and **Sounds**. Sounds are off by default.
+- **Surprise me**: one right away.
+- **Settings…** opens a window with the rest: its eyes and outline, whether there is a dot instead of the arrow, its
+  colour, what it turns into over links, text and edges, funny clicks, sitting on windows, each surprise on its
+  own, and **Reset everything**.
+
+What would do nothing right now is greyed out.
 
 The cat hides itself when an app hides the pointer (games, full-screen video), on the lock
 screen, while the screen magnifier is on, and in pictures taken with the screenshot tool.
@@ -77,8 +86,8 @@ screen, while the screen magnifier is on, and in pictures taken with the screens
 ## Windows
 
 The same cat for Windows 10 and 11, in `windows/`. It is a first trial version. The cat icon sits in the
-notification area by the clock (perhaps behind the little `^`), with the same menu, plus
-**Start with Windows** and **Quit**.
+notification area by the clock (perhaps behind the little `^`), with the same menu. **Settings** is part of the menu
+there, and has **Start with Windows** too.
 
 **[Download the installer](https://github.com/falcon0x1/falcon-cat/releases/latest)**, open it, then start Falcon Cat
 from the Start menu.
@@ -107,7 +116,8 @@ pointer comes back by itself.
 ## For tinkering
 
 - `falcon-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
-  screen, `extension.js` is the menu, `coats.js` has the colours,
+  screen, `extension.js` is the menu, `prefs.js` the settings window, `surprises.js`
+  has the little stories, `props.js` draws the mouse, the box and the rest, `coats.js` has the colours,
   `dot.js` is the dot, `pointers.js` the paws and tails, `shapes.js` recognises the pointer's shape,
   `effects.js` the hearts, stars, dust and Zs.
 - `gjs -m tools/test-brain.js` checks the behaviour, `gjs -m tools/test-shapes.js` the recognition

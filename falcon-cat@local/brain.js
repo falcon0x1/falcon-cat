@@ -4,6 +4,8 @@
 //
 // Distances are stage pixels unless a name ends in U ("cat units": 100 = its height).
 
+import {Surprises} from './surprises.js';
+
 const TAU = Math.PI * 2;
 const GROUND = 0.55; // how much the camera foreshortens depth on the ground
 
@@ -65,7 +67,7 @@ export class CatBrain {
     /**
      * @param {object} params
      * @param {number} params.size - standing height in pixels
-     * @param {Function} [params.onSound] - called with 'meow', 'purr', 'chirp' or 'pat'
+     * @param {Function} [params.onSound] - called with a name from sounds.js
      * @param {Function} [params.random] - replaceable for tests
      */
     constructor({size, onSound = () => {}, random = Math.random}) {
@@ -75,6 +77,7 @@ export class CatBrain {
         this._climbs = true;
         this._window = null;
         this._random = random;
+        this._surprises = new Surprises(this, random);
         this.setSize(size);
         this.place(0, 0);
     }
@@ -153,6 +156,8 @@ export class CatBrain {
         this._perch = null;
         this._perchAt = Infinity;
         this._dangle = 0;
+        this._proud = 0;
+        this._surprises.reset(); // clears errand, gaze and the like
     }
 
     /**
@@ -196,6 +201,50 @@ export class CatBrain {
         this._window = window;
     }
 
+    /**
+     * Which little stories it may play, and how lively it is.
+     *
+     * @param {string[]} ids - from SURPRISES
+     * @param {string} spirit - from SPIRITS
+     */
+    setSurprises(ids, spirit) {
+        this._surprises.configure(ids, spirit);
+        this._calm = spirit === 'calm';
+    }
+
+    /** Play one of them now. */
+    surprise() {
+        this._surprises.ask();
+    }
+
+    /**
+     * Where the stories can take place.
+     *
+     * @param {{x: number, y: number, width: number, height: number}} area - of the screen the pointer is on
+     */
+    setArea(area) {
+        this._surprises.setArea(area);
+    }
+
+    /** The pointer rests, so it may be time for a story: setArea() has to be right from here on. */
+    get resting() {
+        return this._still > 0.5;
+    }
+
+    /** What else is on the screen, for drawProp(), or null. */
+    get prop() {
+        return this._surprises.prop;
+    }
+
+    /** 0 = no; 1 = in a box with its eyes over the rim; 2 = right down in it. */
+    get boxed() {
+        return this._boxed;
+    }
+
+    get _joking() {
+        return this._funny && !this._calm;
+    }
+
     _between(lo, hi) {
         return lo + Math.floor(this._random() * (hi - lo + 1));
     }
@@ -226,6 +275,8 @@ export class CatBrain {
 
     /** How often the picture is worth updating. Infinity = every display frame. */
     get fps() {
+        if (this._surprises.playing || this.prop)
+            return Infinity;
         if (this.dormant)
             return 0;
         if (this._nap > 0.98)
@@ -239,6 +290,8 @@ export class CatBrain {
     }
 
     press() {
+        if (!this._surprises.stubborn)
+            this._surprises.stop();
         this._held = true;
         this._heldFor = this._heldTime = 0;
         this._grabbed = this._mood === 'resize';
@@ -254,7 +307,7 @@ export class CatBrain {
         this._clicks = this._clicks.filter(t => this._t - t < READY_WINDOW);
         const quick = this._clicks.length && this._t - this._clicks.at(-1) < DOUBLE_CLICK;
         this._clicks.push(this._t);
-        if (this._funny && !this._silly) {
+        if (this._joking && !this._silly) {
             this._puzzled = 0;
             if (this._clicks.length >= FRENZY_CLICKS) {
                 this._frenzy = FRENZY_LINGER;
@@ -280,7 +333,7 @@ export class CatBrain {
             this._slamming = false;
             this._both = 0;
             // Now and then a single click goes wide.
-            this._missing = this._funny && !quick && !this._mood && ++this._singles >= this._missAt;
+            this._missing = this._joking && !quick && !this._mood && ++this._singles >= this._missAt;
             if (this._missing) {
                 this._singles = 0;
                 this._missAt = this._between(...MISS_EVERY);
@@ -311,15 +364,16 @@ export class CatBrain {
     }
 
     meow() {
+        this._surprises.stop();
         this._disturb();
         if (this._meow)
             return;
-        if (this._funny && ++this._meows % FRIGHT_EVERY === 0 && !this._nap && !this._walking) {
+        if (this._joking && ++this._meows % FRIGHT_EVERY === 0 && !this._nap && !this._walking) {
             this._fright();
             return;
         }
         this._meow = 0.001;
-        if (this._funny && !this._nap)
+        if (this._joking && !this._nap)
             this._say(this._random() < 0.5 ? 'meow' : 'mrrp?');
         this._onSound('meow');
     }
@@ -346,6 +400,13 @@ export class CatBrain {
         dt = clamp(dt, 0.001, 0.05);
         this._t += dt;
         this._sensePointer(dt, px, py);
+        if (this._surprises.playing) {
+            if (!this._surprises.stubborn && this._surprises.strayed > 40 * this._k)
+                this._surprises.stop();
+            else
+                this._still = Math.min(this._still, 3); // it will not fall asleep over it
+        }
+        this._surprises.step(dt);
         this._findPerch();
         if (this._grabbed)
             this._haul(dt);
@@ -470,7 +531,7 @@ export class CatBrain {
         this._drift = this._drift * Math.exp(-1.2 * dt) + along;
         const before = this._hauled;
         this._hauled += Math.abs(along);
-        if (this._funny && before < 90 * k && this._hauled >= 90 * k) {
+        if (this._joking && before < 90 * k && this._hauled >= 90 * k) {
             this._say(HAUL_WORDS[this._between(0, HAUL_WORDS.length - 1)]);
             this._onSound('chirp');
         }
@@ -554,7 +615,7 @@ export class CatBrain {
             this._perch.y = window.y;
             return;
         }
-        if (!window || this._still < this._perchAt || this._still > NAP_AFTER - 2 || window.width < 2 * room ||
+        if (!window || this._surprises.playing || this._still < this._perchAt || this._still > NAP_AFTER - 2 || window.width < 2 * room ||
             this._walking || this._held || this._silly || this._swat || this._groom || this._petLeft || this._mood === 'busy')
             return;
         let x = clamp(this.x, window.x + room, window.x + window.width - room);
@@ -593,8 +654,8 @@ export class CatBrain {
             uy /= l;
         }
 
-        const goalX = this._perch ? this._perch.x : this._px - ux * STANDOFF_U.side * k;
-        const goalY = this._perch ? this._perch.y : this._py - uy * (uy > 0 ? STANDOFF_U.toward : STANDOFF_U.away) * k;
+        const goalX = this._perch ? this._perch.x : this._errand ? this._errand.x : this._px - ux * STANDOFF_U.side * k;
+        const goalY = this._perch ? this._perch.y : this._errand ? this._errand.y : this._py - uy * (uy > 0 ? STANDOFF_U.toward : STANDOFF_U.away) * k;
         const ex = goalX - this.x, ey = goalY - this.y;
         const left = Math.hypot(ex, ey);
 
@@ -610,7 +671,9 @@ export class CatBrain {
             }
             if (left < 2.5 * k && !this._hop)
                 this._perch.up = true;
-        } else if (this._petLeft)
+        } else if (this._errand)
+            this._walking = left > this._errand.near * k;
+        else if (this._petLeft)
             this._walking = false;
         else if (!this._walking && (gap < 0.8 || gap > 1.3))
             this._walking = true;
@@ -622,7 +685,7 @@ export class CatBrain {
             (this._silly ? 0 : 1) * (this._stretch && gap < 2 ? 0 : 1);
         let vx = 0, vy = 0;
         if (this._walking && left > 0) {
-            const v = Math.min(this._perch ? PERCH_SPEED_U * k : MAX_SPEED, left * FOLLOW_RATE) * free;
+            const v = Math.min(this._perch ? PERCH_SPEED_U * k : this._errand ? this._errand.speed * k : MAX_SPEED, left * FOLLOW_RATE) * free;
             vx = ex / left * v;
             vy = ey / left * v;
         }
@@ -642,7 +705,7 @@ export class CatBrain {
         const groundU = Math.hypot(this._vx, this._vy / GROUND) / k;
         // The last stretch of a gallop is a leap.
         this._sinceHop += dt;
-        if (!this._hop && !this._skid && this._walking && this._rush > 0.6 && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
+        if (!this._hop && !this._skid && this._walking && this._rush > 0.6 && !this._errand && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
             // Every other time it brakes instead, a little too late.
             if (this._skidNext)
                 this._skid = this._dust = 0.001;
@@ -707,7 +770,8 @@ export class CatBrain {
 
     _turn(dt) {
         const speedU = Math.hypot(this._vx, this._vy / GROUND) / this._k;
-        const dx = this._px - this.x, dy = (this._py - this.y) / GROUND;
+        const {x: gx, y: gy} = this._gaze ?? {x: this._px, y: this._py};
+        const dx = gx - this.x, dy = (gy - this.y) / GROUND;
         const look = Math.atan2(dy, dx);
         let want = look;
         if (speedU > 1) {
@@ -723,12 +787,12 @@ export class CatBrain {
         if (this._petLeft)
             want = Math.PI / 2 + (Math.cos(look) > 0 ? -0.75 : 0.75);
         const up = this._perch?.up;
-        if (up)
+        if (up && !this._gaze)
             want = Math.PI / 2 + (Math.cos(look) > 0 ? -0.7 : 0.7);
         if (this._chasing)
             this._yaw = wrap(this._yaw + CHASE_SPEED * dt);
         const off = wrap(want - this._yaw);
-        const settled = this._sit > 0.5 && !this._walking;
+        const settled = this._sit > 0.5 && !this._walking && !this._gaze;
         const asleep = this._nap > 0.2 || this._silly || this._stretch || this._chasing || this._hauling;
         // Sitting, it turns its head first and its body only when it must.
         if (!asleep && (!settled || Math.abs(off) > (up ? 0.3 : 0.75)))
@@ -815,11 +879,11 @@ export class CatBrain {
         this._joke(dt, advance);
         const settled = !this._walking && !this._silly && !this._petLeft && this._nap === 0;
         // Over a link the paw offers to press it.
-        const offer = this._mood === 'link' && this._moodAge > MOOD_DELAY && this._still < OFFER_TIME && settled && !this._swat && !this._perch;
+        const offer = this._mood === 'link' && this._moodAge > MOOD_DELAY && this._still < OFFER_TIME && settled && !this._swat && !this._perch && !this._surprises.playing;
         this._ready = settled ? Math.max(0, this._ready - dt) : 0;
         this._lift = toward(this._lift, offer || this._ready ? 1 : 0, dt * 7);
         // On a window's edge it stretches towards it, as if it did the pulling.
-        const pull = this._mood === 'resize' && this._moodAge > MOOD_DELAY && this._still < REACH_TIME && settled && !this._hauling && !this._perch;
+        const pull = this._mood === 'resize' && this._moodAge > MOOD_DELAY && this._still < REACH_TIME && settled && !this._hauling && !this._perch && !this._surprises.playing;
         this._reach = toward(this._reach, pull ? 1 : 0, dt * (pull ? 3.5 : 6));
 
         const hopping = this._hop;
@@ -878,7 +942,7 @@ export class CatBrain {
 
         // Hold the button and it holds the dot, with both paws and a wiggle.
         this._heldFor = this._held && !this._walking && !this._silly && this._swat === SWAT_HIT ? this._heldFor + dt : 0;
-        this._pinned = this._funny && this._heldFor > PIN_AFTER;
+        this._pinned = this._joking && this._heldFor > PIN_AFTER;
 
         this._puzzled = this._walking || this._silly ? 0 : Math.max(0, this._puzzled - dt);
         this._grumpy = Math.max(0, this._grumpy - dt);
@@ -897,7 +961,7 @@ export class CatBrain {
     _play(dt) {
         // While something loads, it chases its tail for a bit.
         this._moodAge += dt;
-        this._chasing = this._mood === 'busy' && this._moodAge > CHASE_DELAY && this._moodAge < CHASE_DELAY + CHASE_TIME &&
+        this._chasing = this._ownTail || !this._surprises.playing && this._mood === 'busy' && this._moodAge > CHASE_DELAY && this._moodAge < CHASE_DELAY + CHASE_TIME &&
             !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap;
 
         if (this._petLeft) {
@@ -905,13 +969,15 @@ export class CatBrain {
                 this._onSound('purr');
             this._petLeft = Math.max(0, this._petLeft - dt);
         }
-        this._happy = toward(this._happy, this._petLeft ? 1 : 0, dt * (this._petLeft ? 5 : 3));
+        this._proud = Math.max(0, this._proud - dt);
+        const happy = this._petLeft || this._proud;
+        this._happy = toward(this._happy, happy ? 1 : 0, dt * (happy ? 5 : 3));
 
         // A dot that keeps twitching just out of reach is prey.
         const free = !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap;
         this._fuss = free && this._still < 0.25 ? this._fuss + dt : 0;
         this._sinceStalk += dt;
-        if (this._fuss > STALK_AFTER && this._sinceStalk > STALK_COOLDOWN && !this._swat && !this._lift && !this._mood) {
+        if (this._fuss > STALK_AFTER && this._sinceStalk > STALK_COOLDOWN && !this._swat && !this._lift && !this._mood && !this._surprises.playing) {
             this._stalk = STALK_TIME;
             this._sinceStalk = 0;
         }
@@ -920,10 +986,10 @@ export class CatBrain {
             if (free && !this._stalk && !this._swat)
                 this._swat = 0.01;
         }
-        this._crouch = toward(this._crouch, this._stalk || this._pinned ? 1 : 0, dt * (this._stalk || this._pinned ? 4 : 6));
+        this._crouch = toward(this._crouch, this._stalk || this._pinned || this._prowl ? 1 : 0, dt * (this._stalk || this._pinned || this._prowl ? 4 : 6));
 
         // Left alone, it washes its face, and yawns before it lies down.
-        const idle = this._sit === 1 && !this._nap && free;
+        const idle = this._sit === 1 && !this._nap && free && !this._surprises.playing;
         if (!idle || this._still < SIT_AFTER) {
             this._groom = this._yawn = this._pats = 0;
             this._nextGroom = Math.max(2.4, this._still + 2) + this._random() * 1.2;
@@ -956,7 +1022,7 @@ export class CatBrain {
     }
 
     _settle(dt) {
-        const acting = this._silly || this._stretch || this._petLeft || this._stalk || this._chasing || this._reach || this._pinned || this._hauling;
+        const acting = this._silly || this._stretch || this._petLeft || this._stalk || this._chasing || this._reach || this._pinned || this._hauling || this._alert;
         const rest = !this._walking && !acting;
         const sit = rest && this._tired > 0 || rest && this._still > (this._mood === 'text' ? SIT_AFTER / 2 : SIT_AFTER) && !this._shakeOff || this._sit > 0.5 && rest;
         const nap = sit && this._still > NAP_AFTER && !this._held;

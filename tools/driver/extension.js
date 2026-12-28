@@ -239,7 +239,7 @@ export default class Driver extends Extension {
             settings.set_string('coat', 'midnight');
             settings.set_string('eyes', 'rings');
             await sleep(300);
-            ok(cat._eyesMenu.label.text === 'Eyes: Rings' && overlay()._coat.eyes === 'rings', 'ring eyes');
+            ok(overlay()._coat.eyes === 'rings', 'ring eyes');
             settings.set_string('coat', 'tuxedo');
             ok(overlay()._coat.eyes === 'rings' && overlay()._coat.id === 'tuxedo', '  and they stay on another cat');
             settings.set_string('coat', 'midnight');
@@ -247,10 +247,10 @@ export default class Driver extends Extension {
             settings.set_string('eyes', 'match');
             ok(overlay()._coat.eyes === 'bright', '  and back');
             settings.set_string('coat', 'shadow');
-            ok(overlay()._coat.eyes === 'rings' && cat._coatMenu.label.text === 'Coat: Shadow', 'the shadow brings its own ring eyes');
-            ok(!overlay()._coat.edge && cat._outlineMenu.label.text === 'Outline: Match the cat', '  and has no outline');
+            ok(overlay()._coat.eyes === 'rings' && cat._coatMenu.label.text === 'Cat: Shadow', 'the shadow brings its own ring eyes');
+            ok(!overlay()._coat.edge, '  and has no outline');
             settings.set_string('outline', 'on');
-            ok(overlay()._coat.edge && cat._outlineMenu.label.text === 'Outline: On', '  unless you want one');
+            ok(overlay()._coat.edge, '  unless you want one');
             settings.set_string('outline', 'match');
             await move(420, 330, 300);
             await sleep(1500);
@@ -274,7 +274,7 @@ export default class Driver extends Extension {
             ok(pose().loaf === 1, '  and lies down like a loaf');
             await shot('h-loaf');
             settings.set_string('coat', 'midnight');
-            ok(cat._coatMenu.label.text === 'Coat: Midnight', 'the menu follows the setting');
+            ok(cat._coatMenu.label.text === 'Cat: Midnight', 'the menu follows the setting');
             cat._indicator.menu.open();
             cat._coatMenu.menu.open(false);
             await sleep(500);
@@ -310,7 +310,7 @@ export default class Driver extends Extension {
             const children = global.stage.get_n_children();
             settings.set_boolean('paused', true);
             await sleep(200);
-            ok(!overlay() && tracker.get_pointer_visible() && global.stage.get_n_children() === children - 2,
+            ok(!overlay() && tracker.get_pointer_visible() && global.stage.get_n_children() === children - 4,
                 'paused: normal pointer, nothing left on the stage');
             await shot('l-paused');
             settings.set_boolean('paused', false);
@@ -327,7 +327,7 @@ export default class Driver extends Extension {
             ok(state === 1 && global.stage.get_n_children() === children, `survives 25 off/on cycles (state ${state})`);
             Main.extensionManager.disableExtension(UUID);
             await sleep(300);
-            ok(tracker.get_pointer_visible() && global.stage.get_n_children() === children - 2 && !Main.panel.statusArea[UUID],
+            ok(tracker.get_pointer_visible() && global.stage.get_n_children() === children - 4 && !Main.panel.statusArea[UUID],
                 'disabled: pointer restored, no leftovers');
         };
 
@@ -416,11 +416,6 @@ export default class Driver extends Extension {
                 await sleep(200);
                 ok(paws('arrow'), '  and the dot for the arrow');
             }
-            ok(cat._pointerMenu.label.text.endsWith('Paws'), 'the pointer menu follows the setting');
-            cat._indicator.menu.open();
-            cat._pointerMenu.menu.open(false);
-            await sleep(500);
-            await shot('u-menu');
             app.force_exit();
         };
 
@@ -483,11 +478,119 @@ export default class Driver extends Extension {
                 await sleep(120);
                 await shot(`q-dot-${dot}`);
             }
-            ok(cat._dotMenu.label.text === 'Dot: Same as the cat', 'the dot menu follows the setting');
+        };
+
+        // Each story once, from "Surprise me", with a picture every now and then.
+        const surprise = async (kind, seconds, pictures, each = async () => {}) => {
+            const brain = overlay()._brain, seen = new Set();
+            settings.set_strv('surprises', [kind]);
+            await move(x, y + 3, 50);
             cat._indicator.menu.open();
-            cat._dotMenu.menu.open(false);
+            await sleep(300);
+            cat._surpriseItem.activate(null);
+            let shown = false;
+            for (let t = 0, started = 0; t < seconds; t += 0.1) {
+                await sleep(100);
+                if (!started && brain._surprises.playing)
+                    started = t || 0.1;
+                shown ||= overlay()._props[1].visible;
+                if (brain.prop)
+                    seen.add(brain.prop.kind);
+                if (started && pictures.length && t - started > pictures[0])
+                    await shot(`z-${kind}-${pictures.shift()}`);
+                await each(t);
+                if (started && !brain._surprises.playing && !brain.prop)
+                    return ok(kind === 'tail' || kind === 'midnight' ? !shown : shown, `${kind}: plays from the menu and ends (${[...seen]}, ${(t - started).toFixed(0)} s)`);
+            }
+            return ok(false, `${kind} does not end`);
+        };
+        scenarios.stories = async () => {
+            await move(800, 480, 200);
+            ok(cat._spiritMenu.label.text === 'Mood: Playful' && overlay()._brain._surprises._spirit.id === 'playful', 'the mood is in the menu');
+            overlay()._brain._surprises._catches = false;
+            await surprise('mouse', 25, [2.4, 4, 5, 6]);
+            await surprise('tail', 14, [2, 4]);
+        };
+        scenarios.stories2 = async () => {
+            await move(800, 480, 200);
+            settings.set_string('coat', 'marmalade');
+            await surprise('box', 30, [0.6, 3.5, 5, 7]);
+        };
+        scenarios.stories3 = async () => {
+            await move(1200, 480, 200);
+            await surprise('present', 34, [4, 6, 9, 11]);
+        };
+
+        // It needs a window to sit on.
+        scenarios.cup = async () => {
+            const app = Gio.Subprocess.new(['gjs', '-m', `${this.path}/client.js`], 0);
+            for (let i = 0; i < 60 && !global.get_window_actors().length; i++)
+                await sleep(200);
+            await sleep(1500);
+            const f = global.get_window_actors()[0].meta_window.get_frame_rect(), brain = overlay()._brain;
+            settings.set_strv('surprises', ['cup']);
+            await move(f.x + f.width / 2, f.y + 220, 300);
+            for (let i = 0; i < 100 && !brain._perch?.up; i++) {
+                brain._perchAt = 3;
+                await sleep(100);
+            }
+            ok(brain._perch?.up, 'sits on the window');
+            overlay().surprise();
+            let seen = false, broken = false;
+            for (let t = 0; t < 130 && !(seen && !brain.prop); t++) {
+                await sleep(100);
+                seen ||= brain.prop?.kind === 'cup';
+                broken ||= brain.prop?.broken === 1;
+                if (t % 14 === 13)
+                    await shot(`z-cup-${100 + t}`);
+            }
+            ok(seen && broken && !brain.prop, '  and pushes a cup off it');
+            app.force_exit();
+        };
+
+        // The settings window, and what is greyed out when.
+        scenarios.menus = async () => {
+            settings.set_string('spirit', 'calm');
+            settings.set_strv('surprises', []);
+            ok(cat._spiritMenu.label.text === 'Mood: Calm' && !cat._surpriseItem.sensitive, 'no surprises to choose from: the item is greyed out');
+            settings.set_strv('surprises', ['mouse', 'box']);
+            ok(cat._surpriseItem.sensitive, '  and back');
+            settings.set_string('spirit', 'playful');
+            cat._indicator.menu.open();
+            await sleep(400);
+            await shot('i-top');
+            cat._spiritMenu.menu.open(false);
+            await sleep(400);
+            await shot('i-mood');
+            settings.set_boolean('paused', true);
+            ok(!cat._coatMenu.sensitive && !cat._surpriseItem.sensitive, 'a hidden cat has nothing to set');
+            settings.set_boolean('paused', false);
+            ok(cat._coatMenu.sensitive, '  and back');
+            cat._indicator.menu.close();
+            cat.openPreferences();
+            for (let i = 0; i < 60 && !global.get_window_actors().length; i++)
+                await sleep(200);
+            await sleep(2500);
+            const [actor] = global.get_window_actors();
+            ok(!!actor, 'the settings window opens');
+            await shot('j-look');
+            const f = actor.meta_window.get_frame_rect();
+            await move(f.x + 535, f.y + 420, 300);
+            await sleep(400);
+            await click();
             await sleep(500);
-            await shot('r-dot-menu');
+            ok(settings.get_boolean('keep-pointer'), '  and its switches work');
+            await click();
+            await sleep(500);
+            await move(f.x + f.width / 2 + 60, f.y + 24, 400);
+            await sleep(500);
+            await click(Clutter.BUTTON_PRIMARY, 120);
+            await move(f.x - 150, f.y + 400, 200);
+            await sleep(1500);
+            await shot('j-behaviour');
+            settings.set_string('spirit', 'calm');
+            await sleep(700);
+            await shot('j-calm');
         };
 
         scenarios.gaits = async () => {

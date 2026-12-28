@@ -4,12 +4,15 @@ const FILES = {
     chirp: ['chirp', 'chirp-2'],
     purr: ['purr'],
     pat: ['pat'],
+    squeak: ['squeak'],
+    thump: ['thump'],
+    crash: ['crash'],
 };
 
 /**
  * Never quite the same twice.
  *
- * @param {string} name - 'meow', 'chirp', 'purr' or 'pat'
+ * @param {string} name - one of the above
  * @returns {string} a file in sounds/, without its extension
  */
 export const soundFile = name => FILES[name][Math.floor(Math.random() * FILES[name].length)];

@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Falcon Cat",
   "mainBinaryName": "falcon-cat",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "identifier": "io.github.falcon0x1.falcon-cat",
   "build": {
     "beforeBuildCommand": "node build.mjs",

@@ -1,6 +1,6 @@
 [package]
 name = "falcon-cat"
-version = "0.1.3"
+version = "0.1.4"
 description = "A small cat that chases your mouse pointer"
 authors = ["falcon0x1"]
 repository = "https://github.com/falcon0x1/falcon-cat"

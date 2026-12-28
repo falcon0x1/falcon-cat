@@ -1,8 +1,9 @@
 // Asks a running page, over WebView2's debugging port, what it thinks it is showing.
+// With `box`: lets the cat do nothing but that, often, and waits until the box is on the screen.
 const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
 const ws = new WebSocket(pages.find(p => p.type === 'page').webSocketDebuggerUrl);
 await new Promise(done => ws.addEventListener('open', done));
-const expression = `(async () => {
+const look = `(async () => {
     const c = document.getElementById('cat'), {data} = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     let inked = 0, frames = 0;
     for (let i = 3; i < data.length; i += 4)
@@ -13,10 +14,30 @@ const expression = `(async () => {
     return JSON.stringify({state: document.visibilityState, w: innerWidth, h: innerHeight, scale: devicePixelRatio, frames, inked,
         style: c.getAttribute('style'), pointer: await window.__TAURI__.core.invoke('read_pointer')});
 })()`;
+// Settings only count from the next start of the page on.
+const box = `(async () => {
+    if (!sessionStorage.box) {
+        sessionStorage.box = 1;
+        localStorage.setItem('settings', JSON.stringify({spirit: 'crazy', surprises: ['box'], climbs: false}));
+        location.reload();
+        return 'again';
+    }
+    const front = document.getElementById('front');
+    for (let i = 0; i < 1100 && front.style.visibility !== 'visible'; i++)
+        await new Promise(done => setTimeout(done, 100));
+    await new Promise(done => setTimeout(done, 3000));
+    return front.style.visibility === 'visible' ? 'box ' + front.style.transform : 'no box ' + JSON.stringify(await window.__TAURI__.core.invoke('read_pointer'));
+})()`;
+const wanted = process.argv[2] === 'box' ? box : look;
+const ask = () => ws.send(JSON.stringify({id: 1, method: 'Runtime.evaluate', params: {expression: wanted, awaitPromise: true}}));
 ws.addEventListener('message', ({data}) => {
-    const {result, exceptionDetails} = JSON.parse(data).result;
+    const {result, exceptionDetails} = JSON.parse(data).result ?? {result: {value: 'again'}};
+    if (result.value === 'again') {
+        setTimeout(ask, 3000);
+        return;
+    }
     console.log(exceptionDetails ? JSON.stringify(exceptionDetails) : result.value);
     process.exit(0);
 });
-ws.send(JSON.stringify({id: 1, method: 'Runtime.evaluate', params: {expression, awaitPromise: true}}));
-setTimeout(() => { console.log('no answer'); process.exit(1); }, 10000);
+ask();
+setTimeout(() => { console.log('no answer'); process.exit(1); }, wanted === box ? 130000 : 10000);

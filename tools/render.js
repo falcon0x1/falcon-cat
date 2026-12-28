@@ -9,6 +9,8 @@ const [rigPath, out] = System.programArgs;
 const uri = p => Gio.File.new_for_commandline_arg(p).get_uri();
 const {drawCat, EXTENT} = await import(uri(rigPath));
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+const {drawProp} = await import(uri(`${here}/../falcon-cat@local/props.js`));
+const {paintScene} = await import(uri(`${here}/../falcon-cat@local/scene.js`));
 const {COATS, coatById} = await import(uri(`${here}/../falcon-cat@local/coats.js`));
 GLib.mkdir_with_parents(out, 0o755);
 
@@ -18,7 +20,7 @@ const P = o => ({...REST, ...o});
 const seq = (n, f) => Array.from({length: n}, (_, i) => f(i / n, i));
 const midnight = coatById('midnight'), T = Math.PI * 2;
 
-function sheet(name, rows, cell, scale, bgs) {
+function sheet(name, rows, cell, scale, bgs, drawing = (cr, c) => drawCat(cr, c.pose, c.coat ?? midnight)) {
     const cols = Math.max(...rows.map(r => r.length));
     const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cell, rows.length * cell);
     const cr = new Cairo.Context(s);
@@ -27,7 +29,7 @@ function sheet(name, rows, cell, scale, bgs) {
         cr.rectangle(i * cell, j * cell, cell, cell); cr.clip();
         const bg = bgs[(j) % bgs.length]; cr.setSourceRGB(...bg); cr.paint();
         cr.translate((i + .5) * cell, (j + .74) * cell); cr.scale(scale, scale);
-        drawCat(cr, c.pose, c.coat ?? midnight);
+        drawing(cr, c);
         cr.restore();
     }));
     cr.$dispose(); s.flush(); s.writeToPNG(`${out}/${name}.png`);
@@ -92,6 +94,22 @@ sheet('10-hauling', [midnight, shadow].flatMap(k => [
     seq(8, a => c({yaw: Math.PI, tug: 1, moving: 1, stride: 1 - a, t: a * 2}, k)), [0, .93, 2.21, 3.14, -2.21, -.93, 0, 3.14].map((yaw, i) => c({yaw, tug: i < 6 ? 1 : .5, swat: i < 6 ? 0 : .5, t: i}, k)),
     seq(8, a => c({yaw: a < .5 ? .87 : 2.27, sit: 1, dangle: Math.min(1, .3 + a * 2), loaf: a > .7 ? 1 : 0, t: a * 5}, k)),
 ]), 200, 1.1, [L]);
+// The things of the surprises, with the cat where it belongs.
+const thing = (prop, coat, brain = null) => ({prop: {t: .4, alpha: 1, word: null, behind: false, dir: 1, ...prop}, coat, brain});
+const boxed = (depth, k, more = {}) => thing({kind: 'box', squash: 0, paw: 0, pawAngle: 0, ...more}, k, {pose: P({yaw: 1.5, sit: 1}), boxed: depth, snoring: 0, dust: 0, tired: 0, word: {age: 0}});
+const scene = (cr, {prop, coat, brain}) => {
+    drawProp(cr, prop, false, coat);
+    if (brain)
+        paintScene(cr, brain, coat);
+    drawProp(cr, prop, true, coat);
+};
+sheet('11-things', [
+    [thing({kind: 'mouse', run: 1}, midnight), thing({kind: 'mouse', run: 0}, midnight), thing({kind: 'mouse', run: 0, tongue: 1, dir: -1, word: {text: 'nyah!', age: .4}}, midnight), thing({kind: 'mouse', run: 0, caught: 1}, midnight)],
+    [...['fish', 'sock', 'yarn'].map(what => thing({kind: 'gift', what, held: 0}, midnight)), thing({kind: 'gift', what: 'fish', held: 1}, midnight)],
+    [thing({kind: 'cup', tilt: 0}, midnight), thing({kind: 'cup', tilt: .9, dir: -1}, midnight), thing({kind: 'cup', broken: .3}, midnight), thing({kind: 'cup', broken: 1, word: {text: 'CRASH!', age: .4}}, midnight)],
+    [boxed(1, midnight), boxed(1.9, midnight), boxed(1, shadow, {paw: 1, pawAngle: -2.6}), boxed(1, coatById('marmalade'), {paw: 1, pawAngle: .3, reach: .6})],
+], 220, 1.4, [W, D, B, W], scene);
+
 // Real size: 80 px tall cat, on the backgrounds a desktop really has.
 const small = k => [c({yaw: 0}, k), c({yaw: .8, moving: 1, stride: .2}, k), c({yaw: 1.6, moving: 1, stride: .6}, k), c({yaw: 3.0, moving: 1, run: 1, stride: .5}, k), c({yaw: -1.6}, k), c({yaw: .9, sit: 1}, k), c({yaw: .9, sit: 1, nap: 1, blink: 1}, k), c({yaw: .5, swat: .4}, k)];
 sheet('4-real-size', [small(midnight), small(midnight), small(midnight), small(coatById('marmalade')), small(coatById('snow'))], 130, .8, [W, D, B, W, W]);

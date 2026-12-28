@@ -4,6 +4,7 @@ import {Context} from './cairo.js';
 import {CatBrain} from './cat/brain.js';
 import {dress} from './cat/coats.js';
 import {pointerById} from './cat/pointers.js';
+import {PROP_EXTENT, drawProp} from './cat/props.js';
 import {EXTENT} from './cat/rig.js';
 import {paintScene} from './cat/scene.js';
 import {Pointer, shapeOf} from './pointer.js';
@@ -12,13 +13,14 @@ const PRESS_TIME = 0.12;  // s, for the dot to shrink while a button is down
 
 export class Overlay {
     /**
-     * @param {HTMLCanvasElement} canvas
+     * @param {HTMLCanvasElement[]} canvases - behind the cat, the cat, in front of it
      * @param {object} system - what main.js offers: readPointer(), sleep(), setCursor(), restoreCursors()
      * @param {object} settings - see main.js
-     * @param {Function} onSound - called with 'meow', 'purr', 'chirp' or 'pat'
+     * @param {Function} onSound - called with a name from sounds.js
      */
-    constructor(canvas, system, settings, onSound) {
+    constructor([behind, canvas, front], system, settings, onSound) {
         this._canvas = canvas;
+        this._props = [behind, front];
         this._system = system;
         this._origin = [0, 0];
         this._pointer = new Pointer(system);
@@ -42,9 +44,16 @@ export class Overlay {
         this._coat = dress(settings.coat, settings.eyes, settings.outline);
         this._brain.setFunny(settings.funny);
         this._brain.setClimbs(settings.climbs);
+        this._brain.setSurprises(settings.surprises, settings.spirit);
         this._brain.setLithe(this._coat.build === 'sleek');
         this._brain.setSize(settings.size);
         this._resize();
+    }
+
+    /** Play a surprise as soon as the pointer rests. */
+    surprise() {
+        this._brain.surprise();
+        this.wake();
     }
 
     /** Where the top left corner of the page is on the desktop, in real pixels. */
@@ -54,12 +63,15 @@ export class Overlay {
     }
 
     _resize() {
-        const k = this._settings.size / 100, w = Math.ceil((EXTENT.left + EXTENT.right) * k), h = Math.ceil((EXTENT.up + EXTENT.down) * k);
+        const k = this._settings.size / 100;
         this._scale = devicePixelRatio;
-        this._canvas.width = Math.round(w * this._scale);
-        this._canvas.height = Math.round(h * this._scale);
-        this._canvas.style.width = `${w}px`;
-        this._canvas.style.height = `${h}px`;
+        for (const [canvas, extent] of [[this._canvas, EXTENT], ...this._props.map(p => [p, PROP_EXTENT])]) {
+            const w = Math.ceil((extent.left + extent.right) * k), h = Math.ceil((extent.up + extent.down) * k);
+            canvas.width = Math.round(w * this._scale);
+            canvas.height = Math.round(h * this._scale);
+            canvas.style.width = `${w}px`;
+            canvas.style.height = `${h}px`;
+        }
         const {dot, paused, keepPointer} = this._settings;
         this._pointer.set({
             coat: this._coat, dot, pointer: pointerById(this._settings.pointer).id, visible: !paused && !keepPointer,
@@ -128,9 +140,11 @@ export class Overlay {
             return;
         this._shown = shown;
         this._canvas.style.visibility = shown ? 'visible' : 'hidden';
+        if (!shown)
+            this._props.forEach(p => { p.style.visibility = 'hidden'; });
     }
 
-    _tick({x, y, primary, secondary, presses, meows, shape, window}, now) {
+    _tick({x, y, primary, secondary, presses, meows, shape, window, screen}, now) {
         const dt = now - this._lastStep;
         this._lastStep = now;
         if (this._scale !== devicePixelRatio)
@@ -165,6 +179,7 @@ export class Overlay {
         const known = shapeOf(shape);
         this._brain.setMood(known?.kind ?? null, known?.angle);
         this._brain.setWindow(this._windowEdge(window));
+        this._brain.setArea(this._freeArea(screen));
         this._brain.step(dt, px, py);
         const {burst, squash, nudge, pose} = this._brain;
         this._pointer.animate(shape, {press: this._press, burst, squash, nudge, t: pose.t}, now);
@@ -172,6 +187,14 @@ export class Overlay {
         const k = this._settings.size / 100;
         this._canvas.style.transform = `translate(${this._brain.x - EXTENT.left * k}px, ${this._brain.y - EXTENT.up * k}px)`;
         this._paint();
+    }
+
+    // The screen the pointer is on, without the taskbar; none while something fills it.
+    _freeArea(screen) {
+        if (!screen)
+            return null;
+        const [ox, oy] = this._origin, scale = this._scale;
+        return {x: (screen.x - ox) / scale, y: (screen.y - oy) / scale, width: screen.width / scale, height: screen.height / scale};
     }
 
     // The top of the window in use, if a cat fits between it and the top of the screen.
@@ -183,11 +206,24 @@ export class Overlay {
     }
 
     _paint() {
-        const {width, height} = this._canvas, ctx = this._canvas.getContext('2d');
+        paintScene(this._sheet(this._canvas, EXTENT), this._brain, this._coat);
+        const {prop} = this._brain, k = this._settings.size / 100;
+        for (const [i, canvas] of this._props.entries()) {
+            canvas.style.visibility = prop && this._shown ? 'visible' : 'hidden';
+            if (!prop)
+                continue;
+            canvas.style.transform = `translate(${prop.x - PROP_EXTENT.left * k}px, ${prop.y - PROP_EXTENT.up * k}px)`;
+            drawProp(this._sheet(canvas, PROP_EXTENT), prop, i === 1, this._coat);
+        }
+    }
+
+    // Wiped clean, in cat units, with the origin where things stand.
+    _sheet(canvas, extent) {
+        const {width, height} = canvas, ctx = canvas.getContext('2d');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, width, height);
-        ctx.scale(width / (EXTENT.left + EXTENT.right), height / (EXTENT.up + EXTENT.down));
-        ctx.translate(EXTENT.left, EXTENT.up);
-        paintScene(new Context(ctx), this._brain, this._coat);
+        ctx.scale(width / (extent.left + extent.right), height / (extent.up + extent.down));
+        ctx.translate(extent.left, extent.up);
+        return new Context(ctx);
     }
 }

@@ -11,7 +11,21 @@ export function paintScene(cr, brain, coat) {
     const {pose, snoring, dust, tired, word} = brain, {line, outline} = coat;
     if (dust)
         drawDust(cr, dust);
-    drawCat(cr, pose, coat);
+    if (brain.boxed) {
+        // props.js draws the box; this is what sticks out of it.
+        cr.save();
+        cr.moveTo(-100, -200);
+        cr.lineTo(100, -200);
+        cr.lineTo(100, 0);
+        cr.lineTo(-100, 0);
+        cr.closePath();
+        cr.clip();
+        cr.translate(0, 6 * brain.boxed + 22 * Math.max(0, brain.boxed - 1));
+        drawCat(cr, pose, coat);
+        cr.restore();
+    } else {
+        drawCat(cr, pose, coat);
+    }
     // Signs float over its head, whichever way it faces.
     const above = (forward, up, draw) => {
         cr.save();

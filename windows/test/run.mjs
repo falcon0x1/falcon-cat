@@ -37,7 +37,7 @@ page.on('console', m => m.type() === 'error' && ok(false, `console: ${m.text()}`
 // The pretend Windows: a second monitor to the left puts the page's corner at -300, -60.
 await page.addInitScript(() => {
     const fake = window.fake = {
-        pointer: {x: 300, y: 390, primary: false, secondary: false, presses: 0, meows: 0, shape: 32512},
+        pointer: {x: 300, y: 390, primary: false, secondary: false, presses: 0, meows: 0, shape: 32512, screen: {x: -300, y: -60, width: 1500, height: 900}},
         cursors: new Map(), sent: 0, restored: 0, asleep: false, reads: 0, quit: false, listeners: {}, menu: null, autostart: false,
         // As the Rust side does: any change ends the page's sleep.
         set(changes) {
@@ -51,7 +51,10 @@ await page.addInitScript(() => {
             fake.set({primary: true, presses: fake.pointer.presses + 1});
             fake.set({primary: false});
         },
-        item: text => [...fake.menu.items, ...fake.menu.items.flatMap(i => i.items ?? [])].find(i => i.text === text),
+        item: text => {
+            const all = items => items.flatMap(i => [i, ...all(i.items ?? [])]);
+            return all(fake.menu.items).find(i => typeof text === 'string' ? i.text === text : i.text?.startsWith(text.start));
+        },
     };
     const played = fake.played = [];
     HTMLMediaElement.prototype.play = async function () { played.push(this.src.split('/').pop()); };
@@ -173,7 +176,7 @@ const bright = () => page.evaluate(() => {
         n += data[i + 3] > 200 && data[i] > 200 && data[i + 2] > 200;
     return n;
 });
-const outline = which => page.evaluate(i => window.fake.menu.items.find(m => m.text?.startsWith('Outline')).items[i].action(), which);
+const outline = which => page.evaluate(i => window.fake.item({start: 'Outline'}).items[i].action(), which);
 ok(await bright() < 5, `  Shadow has no outline (${await bright()} bright pixels)`);
 await outline(1);
 await sleep(300);
@@ -187,10 +190,10 @@ await pick('System');
 await sleep(100);
 ok(await page.evaluate(() => window.fake.cursors.size === 1 && window.fake.cursors.has(32512)), '  "System" leaves all but the arrow alone');
 await pick('Paws');
-await pick('Keep the normal pointer');
+await pick('A dot instead of the arrow');
 await sleep(100);
-ok(await page.evaluate(() => window.fake.cursors.size === 0), '  "Keep the normal pointer" gives them all back');
-await pick('Keep the normal pointer');
+ok(await page.evaluate(() => window.fake.cursors.size === 0 && !window.fake.item({start: 'Colour of the dot'}).enabled), '  without the dot they are all given back, and its colour is greyed out');
+await pick('A dot instead of the arrow');
 await pick('Start with Windows');
 await sleep(100);
 ok(await page.evaluate(() => window.fake.autostart && window.fake.item('Start with Windows').checked), '  "Start with Windows"');
@@ -227,19 +230,48 @@ await page.evaluate(random => { Math.random = random; }, lucky);
 await sleep(1200);
 ok((await cat()).y > 380, '  and comes back when it closes');
 
+// The box: drawn behind and in front of the cat, on the screen, and gone at the end.
+for (const name of ['A mouse', 'Presents', 'Pushes a cup', 'Fights its tail', 'Midnight madness'])
+    await pick(name);
+ok(await page.evaluate(() => window.fake.item('A cardboard box').checked && !window.fake.item('A mouse').checked), 'surprises can be picked one by one');
+await set({x: 900, y: 560});
+await pick('Surprise me');
+const props = () => page.evaluate(() => ['behind', 'front'].map(id => {
+    const c = document.getElementById(id), {data} = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    let inked = 0;
+    for (let i = 3; i < data.length; i += 4)
+        inked += data[i] > 200;
+    const r = c.getBoundingClientRect();
+    return getComputedStyle(c).visibility === 'visible' && r.left > -60 && r.right < 1060 && inked;
+}));
+await sleep(5500);
+await shot('8-box');
+const box = await props();
+ok(box.every(n => n > 3000), `"Surprise me" brings the box (${box})`);
+for (let i = 0; i < 200 && (await props()).some(Boolean); i++)
+    await sleep(100);
+await sleep(1200);
+ok(!(await props()).some(Boolean) && (await cat()).shown, '  and it goes away again');
+await pick('Calm (no jokes and no surprises)');
+ok(await page.evaluate(() => !window.fake.item('Surprises').enabled && !window.fake.item('Funny clicks').enabled), 'a calm cat has them greyed out');
+await pick('Reset everything');
+await sleep(100);
+ok(await page.evaluate(() => window.fake.item('Midnight').checked && window.fake.item('A mouse').checked && window.fake.item('Surprises').enabled), 'everything can be reset');
+await pick('Shadow');
+
 await sleep(2600);
 await page.evaluate(() => { window.fake.reads = 0; });
 await sleep(1000);
 const reads = await page.evaluate(() => window.fake.reads);
 ok(reads <= 62, `idles slowly (${reads} looks in a second)`);
 
-await pick('Pause the cat');
+await pick('Show the cat');
 await sleep(200);
 await page.evaluate(() => { window.fake.reads = 0; });
 await set({x: 100});
 await sleep(300);
 ok(!(await cat()).shown && await page.evaluate(() => window.fake.cursors.size === 0 && window.fake.reads === 0), 'pausing hides it, restores the pointers and stops all work');
-await pick('Pause the cat');
+await pick('Show the cat');
 await sleep(300);
 ok((await cat()).shown, '  and it comes back');
 

@@ -10,10 +10,10 @@ use tauri::{AppHandle, Emitter};
 use windows_sys::{
     w,
     Win32::{
-        Foundation::{POINT, RECT},
+        Foundation::{HWND, POINT, RECT},
         Graphics::{
             Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
-            Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+            Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST},
         },
         System::Threading::GetCurrentProcessId,
         UI::{
@@ -21,9 +21,9 @@ use windows_sys::{
             WindowsAndMessaging::{
                 GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
                 GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetPropW, SetWindowLongPtrW,
-                SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON,
+                SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON,
                 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-                WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+                WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
             },
         },
     },
@@ -35,6 +35,8 @@ const AWAKE: Duration = Duration::from_millis(5);
 const ASLEEP: Duration = Duration::from_millis(30);
 const CHECK_WINDOW: Duration = Duration::from_secs(1);
 const FIND_EDGE: Duration = Duration::from_millis(200);
+/// Windows that are part of the desktop itself.
+const DESKTOP: [&str; 4] = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 
 /// The top edge of the window in use, in real pixels.
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -58,6 +60,8 @@ pub struct Pointer {
     /// See `cursors::current`.
     shape: u32,
     window: Option<Edge>,
+    /// The screen the pointer is on, without the taskbar, unless something fills it.
+    screen: Option<Area>,
 }
 
 #[derive(Default)]
@@ -84,7 +88,7 @@ impl Mouse {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Serialize)]
 pub struct Area {
     pub x: i32,
     pub y: i32,
@@ -129,6 +133,36 @@ fn covers(window: isize, area: Area) -> bool {
     known && now == area
 }
 
+fn describe(monitor: HMONITOR) -> Option<MONITORINFO> {
+    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = size_of::<MONITORINFO>() as u32;
+    (unsafe { GetMonitorInfoW(monitor, &mut info) } != 0).then_some(info)
+}
+
+fn class(window: HWND) -> String {
+    let mut name = [0u16; 32];
+    let length = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) }.max(0) as usize;
+    String::from_utf16_lossy(&name[..length])
+}
+
+/// The screen the pointer is on, without the taskbar. None if a film, a game or a talk fills it.
+fn screen(pointer: Pointer) -> Option<Area> {
+    unsafe {
+        let monitor = describe(MonitorFromPoint(POINT { x: pointer.x, y: pointer.y }, MONITOR_DEFAULTTONEAREST))?;
+        let (all, free) = (monitor.rcMonitor, monitor.rcWork);
+        let window = GetForegroundWindow();
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        if !window.is_null() && GetWindowRect(window, &mut rect) != 0 && !DESKTOP.contains(&&*class(window)) {
+            let fills = rect.left <= all.left && rect.top <= all.top && rect.right >= all.right && rect.bottom >= all.bottom;
+            // A maximized window has a title; what is full screen has none.
+            if fills && GetWindowLongPtrW(window, GWL_STYLE) as u32 & WS_CAPTION != WS_CAPTION {
+                return None;
+            }
+        }
+        Some(Area { x: free.left, y: free.top, width: free.right - free.left, height: free.bottom - free.top })
+    }
+}
+
 /// Where a cat could sit: not on the desktop, the taskbar, or a window that fills the screen.
 fn edge() -> Option<Edge> {
     unsafe {
@@ -138,10 +172,7 @@ fn edge() -> Option<Edge> {
         }
         let mut process = 0;
         GetWindowThreadProcessId(window, &mut process);
-        let mut name = [0u16; 32];
-        let length = GetClassNameW(window, name.as_mut_ptr(), name.len() as i32).max(0) as usize;
-        let name = String::from_utf16_lossy(&name[..length]);
-        if process == GetCurrentProcessId() || ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&&*name) {
+        if process == GetCurrentProcessId() || DESKTOP.contains(&&*class(window)) {
             return None;
         }
         // GetWindowRect would count the invisible border round it.
@@ -152,11 +183,7 @@ fn edge() -> Option<Edge> {
         if cloaked != 0 || found != 0 {
             return None;
         }
-        let mut monitor: MONITORINFO = std::mem::zeroed();
-        monitor.cbSize = size_of::<MONITORINFO>() as u32;
-        if GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &mut monitor) == 0 {
-            return None;
-        }
+        let monitor = describe(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST))?;
         Some(Edge { x: rect.left, y: rect.top, width: rect.right - rect.left, room: rect.top - monitor.rcWork.top })
     }
 }
@@ -183,6 +210,7 @@ fn look(old: Pointer) -> Pointer {
         meows: old.meows.wrapping_add(count(old.secondary, secondary, hit(right) || hit(middle))),
         shape: cursors::current(),
         window: old.window,
+        screen: old.screen,
     }
 }
 
@@ -195,13 +223,15 @@ pub fn watch(app: AppHandle, mouse: Arc<Mouse>, window: isize) {
         let mut checked = Instant::now();
         let mut found = Instant::now();
         let mut window_in_use = edge();
+        let mut free = screen(look(Pointer::default()));
         loop {
             let old = mouse.0.lock().unwrap().pointer;
             if found.elapsed() > FIND_EDGE {
                 found = Instant::now();
                 window_in_use = edge();
+                free = screen(old);
             }
-            let new = Pointer { window: window_in_use, ..look(old) };
+            let new = Pointer { window: window_in_use, screen: free, ..look(old) };
             let (wake, asleep) = {
                 let mut watched = mouse.0.lock().unwrap();
                 watched.pointer = new;

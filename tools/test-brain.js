@@ -1,6 +1,7 @@
 // gjs -m tools/test-brain.js : behaviour checks with a simulated pointer.
 import System from 'system';
 import {CatBrain, STANDOFF_U} from '../falcon-cat@local/brain.js';
+import {SURPRISES} from '../falcon-cat@local/surprises.js';
 import {isArrow} from '../falcon-cat@local/dot.js';
 
 let failed = 0;
@@ -20,6 +21,8 @@ function make(size = SIZE) {
         for (let i = 0; i < secs / DT; i++) {
             const p = move(i * DT); if (p) [x, y] = p;
             const oldYaw = b.pose.yaw, [ox, oy] = [b.x, b.y];
+            if (c.edge)
+                b.setWindow(b.atRest ? c.edge : null); // as overlay.js does
             b.step(DT, x, y);
             const p2 = b.pose;
             for (const [n, [lo, hi]] of Object.entries(RANGES))
@@ -29,7 +32,8 @@ function make(size = SIZE) {
             if (Math.hypot(b.x - ox, b.y - oy) > 100) { ok(false, 'cat teleported'); System.exit(1); }
         }
     };
-    return {b, run, sounds, dot: () => [x, y], jump: (nx, ny) => { x = nx; y = ny; }};
+    const c = {b, run, sounds, dot: () => [x, y], jump: (nx, ny) => { x = nx; y = ny; }};
+    return c;
 }
 // Standoff ellipses between cat and dot: < 0.75 would mean the cat covers the dot.
 const gap = c => { const [x, y] = c.dot(), dx = (x - c.b.x) / k, dy = (y - c.b.y) / k; return Math.hypot(dx / STANDOFF_U.side, dy / (dy > 0 ? STANDOFF_U.toward : STANDOFF_U.away)); };
@@ -88,7 +92,7 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
 { const c = make(); c.run(.5); c.b.setMood('text'); c.run(3, t => [800 + 5 * Math.sin(t * 9), 500]); ok(c.b.pose.crouch === 0, 'does not stalk while you work on text'); c.run(1.2); ok(c.b.pose.sit === 1, '  but sits down soon'); }
 { const c = make(); c.run(.5); c.b.setMood('busy'); c.run(.6); let turned = 0, last = c.b.pose.yaw; c.run(3, () => { const y = c.b.pose.yaw; turned += Math.atan2(Math.sin(y - last), Math.cos(y - last)); last = y; }); ok(turned > 12, `chases its tail while things load (${turned.toFixed(1)} rad)`);
   c.run(6); ok(c.b.pose.sit === 1, '  then sits and waits'); }
-{ let played = 0, pats = 0, burst = 0, nudge = 0; for (let i = 0; i < 20; i++) { const c = make(); let n = 0, last = 0, washed = 0; c.run(10, () => { const s = c.b.pose.swat; if (s && !last) n++; last = s; burst = Math.max(burst, c.b.burst); nudge = Math.max(nudge, c.b.nudge); washed = Math.max(washed, c.b.pose.groom); }); if (n) { played++; pats = Math.max(pats, n); } if (washed < .9) ok(false, 'washes after playing too'); } ok(played > 5 && played < 19 && pats === 3 && !burst && nudge > .9, `pats a resting dot now and then (${played} of 20 rests, up to ${pats} pats)`); }
+{ let played = 0, pats = 0, burst = 0, nudge = 0; for (let i = 0; i < 20; i++) { const c = make(); let n = 0, last = 0, washed = 0; c.run(12, () => { const s = c.b.pose.swat; if (s && !last) n++; last = s; burst = Math.max(burst, c.b.burst); nudge = Math.max(nudge, c.b.nudge); washed = Math.max(washed, c.b.pose.groom); }); if (n) { played++; pats = Math.max(pats, n); } if (washed < .9) ok(false, 'washes after playing too'); } ok(played > 5 && played < 19 && pats === 3 && !burst && nudge > .9, `pats a resting dot now and then (${played} of 20 rests, up to ${pats} pats)`); }
 { let tried = 0; for (let i = 0; i < 60; i++) { const c = make(); let n = 0; while (!c.b.pose.swat && n++ < 400) c.run(1 / 60); if (!c.b.pose.swat) continue; tried++; c.run((i % 20) / 60); c.b.press(); c.run(.5); if (c.b.pose.swat !== .4) ok(false, `a click during a pat is lost (${i % 20} frames in)`); } ok(tried > 20, `clicks during a pat still count (${tried} tried)`); }
 { const c = make(); c.b.setMood('text'); let swat = 0; for (let i = 0; i < 8; i++) { c.run(6, () => { swat = Math.max(swat, c.b.pose.swat); }); c.run(.3, t => [800 + 400 * t, 500]); } ok(!swat, '  but not while you write'); }
 { const c = make(); c.run(11); c.run(.5, t => [800 + 900 * t, 500]); ok(c.b.pose.loaf === 0, 'gets up from a loaf at once'); }
@@ -121,11 +125,39 @@ const climb = () => { for (;;) { const c = make(); c.b.setWindow({x: 500, y: 300
 { const c = climb(); c.run(6); ok(c.b.pose.nap === 1 && c.b.pose.dangle === 1, '  and naps there'); c.run(1.8, t => [800 + 100 * Math.min(1, t), 500]); ok(gap(c) < 1.4 && c.b.pose.dangle === 0, `  comes back when the dot moves (gap ${gap(c).toFixed(2)})`); }
 { const c = climb(); c.b.setWindow({x: 540, y: 330, width: 700}); c.run(.1); ok(c.b.y === 330, '  rides along when the window moves'); c.b.setWindow(null); c.run(.2); ok(c.b.word.text === '!', '  gets a fright when it closes'); c.run(3); ok(gap(c) < 1.4, '  and comes back'); }
 { let up = 0; for (let i = 0; i < 10; i++) { const c = make(); c.b.setClimbs(false); c.b.setWindow({x: 500, y: 300, width: 700}); c.run(12); up += c.b.y < 400; } ok(up === 0, '  or never, when switched off'); }
+// Surprises: every story, from anywhere on the screen, has to end with the cat back at the dot.
+const AREA = {x: 0, y: 30, width: 1920, height: 1050};
+const story = (kind, px = 800, py = 500, spirit = 'playful', size = SIZE) => {
+  const c = make(size); c.b._surprises.hour = 1; c.b.setSurprises([kind], spirit); c.b.setClimbs(kind === 'cup'); c.b.setArea(AREA); c.b.place(px, py); c.jump(px, py);
+  if (kind === 'cup') { c.edge = {x: 500, y: 300, width: 700}; for (let i = 0; i < 40 && !c.b._perch?.up; i++) { c.run(14); if (!c.b._perch?.up) { c.jump(px + i % 2 * 5, py); } } }
+  return c; };
+for (const {id} of SURPRISES) {
+  let seen = 0, back = 0, longest = 0, props = 0, sounds = new Set();
+  const spots = id === 'cup' ? [[800, 500], [600, 700], [1150, 900]] : [[800, 500], [10, 40], [1910, 1070], [960, 1075], [15, 1000], [1900, 35], [400, 600], [1500, 300]];
+  for (const [i, [px, py]] of spots.entries()) {
+    const c = story(id, px, py, 'calm', [48, 96, 200][i % 3]); c.run(1.5); c.b.surprise(); let t = 0;
+    while (!c.b._surprises.playing && t < 8) { c.run(.1); t += .1; }
+    seen += c.b._surprises.playing; t = 0;
+    while (c.b._surprises.playing && t < 60) { c.run(.05); t += .05; props = Math.max(props, c.b.prop?.alpha ?? 0); }
+    longest = Math.max(longest, t); c.sounds.forEach(s => sounds.add(s)); c.run(4);
+    if (!c.b.prop && !c.b.boxed && (id === 'cup' || Math.hypot(px - c.b.x, py - c.b.y) < 170 * [.48, .96, 2][i % 3])) back++; else print(`     ${id} from ${px},${py}: cat at ${c.b.x.toFixed()},${c.b.y.toFixed()} prop ${c.b.prop?.kind}`); }
+  ok(seen === spots.length && back === seen && longest < 45, `${id}: ${seen} of ${spots.length} start, ${back} end well, at most ${longest.toFixed(0)} s, sounds: ${[...sounds].join(' ')}`);
+  ok(props === (['tail', 'midnight'].includes(id) ? 0 : 1), '  with its thing on the screen'); }
+{ let caught = 0, laughed = 0; for (let i = 0; i < 2; i++) { const c = story('mouse', 960, 500); c.b._surprises._catches = !!i; c.run(1.5); c.b.surprise(); c.run(22, () => { const p = c.b.prop; if (p?.caught) caught |= 1 << i; if (p?.tongue) laughed |= 1 << i; }); } ok(caught + laughed === 3 && caught && laughed, `it catches the mouse one time and not the next (${caught}, ${laughed})`); }
+{ let word = 0, happy = 0; for (const thank of [true, false]) { const c = story('present'); c.run(1.5); c.b.surprise(); let t = 0; while (!c.b._surprises.stubborn && t++ < 600) c.run(.05); if (thank) c.run(.3, u => [800 + 60 * u, 500]); let h = 0; c.run(2, () => { h = Math.max(h, c.b.pose.happy); }); if (thank) happy = h; else word = h; } ok(happy > .9 && word === 0, `is happy if you thank it for the present, and only then (${happy.toFixed(1)}, ${word.toFixed(1)})`); }
+{ const c = story('box'); c.run(1.5); c.b.surprise(); let t = 0; while (!(c.b.boxed > .9) && t++ < 400) c.run(.05); const {x, y} = c.b.prop; let paw = 0; c.run(1.5, u => { paw = Math.max(paw, c.b.prop?.paw ?? 0); return [x - 90 * Math.min(1, u * 2), y - 60 + 8 * Math.sin(u * 20)]; }); ok(c.b.boxed > .5 && paw > .8, `a paw comes out of the box when you come close (${paw.toFixed(2)})`); }
+{ let stopped = 0; for (const {id} of SURPRISES) { if (id === 'box') continue; const c = story(id); c.run(1.5); c.b.surprise(); let t = 0; while (!c.b._surprises.playing && t++ < 80) c.run(.1); c.run(1); c.run(1.5, u => { const [x0, y0] = c.dot(); return [Math.min(1700, x0 + 8), y0]; }); c.run(1); if (!c.b._surprises.playing && !c.b.prop && gap(c) < 1.6) stopped++; else print('     still at it:', id, gap(c)); } ok(stopped === 5, `drops everything when you move on (${stopped} of 5)`); }
+{ const count = (spirit, ids, area = AREA, mood = null) => { const c = make(); let n = 0, was = false; c.b._surprises.hour = 14; c.b.setSurprises(ids, spirit); c.b.setArea(area); c.b.setMood(mood); for (let i = 0; i < 90; i++) { c.run(12, u => { const now = c.b._surprises.playing; n += now && !was; was = now; if (!now && u > 11) return [800 + 200 * (i % 2) + 100 * (u - 11), 500]; }); } return n; };
+  const all = SURPRISES.map(s => s.id), [calm, playful, crazy] = ['calm', 'playful', 'crazy'].map(s => count(s, all));
+  ok(calm === 0 && playful >= 2 && playful <= 8 && crazy > 9 && crazy > playful, `in 18 minutes: ${calm} surprises when calm, ${playful} when playful, ${crazy} when crazy`);
+  ok(count('crazy', []) === 0 && count('crazy', ['midnight']) === 0 && count('crazy', all, null) === 0 && count('crazy', all, AREA, 'text') === 0, '  none switched off, by day (midnight), in full screen or while you write'); }
+{ const c = make(); c.b.setSurprises([], 'calm'); c.run(.5); let odd = 0; clicks(c, 16, .13, () => { odd = Math.max(odd, c.b.pose.both, c.b.pose.angry); }); ok(odd === 0, 'a calm cat makes no jokes'); }
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
-for (const size of [48, 96, 200]) { const c = make(size); let v = [0, 0], p = [800, 500];
+for (const size of [48, 96, 200]) { const c = make(size); c.b.setArea(AREA); c.b.setSurprises(SURPRISES.map(s => s.id), 'crazy'); let v = [0, 0], p = [800, 500];
   for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow(); if (random() < .2) c.b.setMood([null, 'resize', 'link', 'text', 'busy', 'grab'][Math.floor(random() * 6)], [0, 1, 2, -1][Math.floor(random() * 4)] * Math.PI / 4);
+    if (random() < .05) c.b.surprise();
     if (random() < .1) c.b.setWindow(random() < .3 ? null : {x: random() * 2000, y: 150 + random() * 1500, width: 50 + random() * 1500});
     c.run(random() * (random() < .05 ? 20 : .5), () => (p = [Math.min(3840, Math.max(0, p[0] + v[0] * DT)), Math.min(2160, Math.max(0, p[1] + v[1] * DT))])); }
   ok(true, `fuzz at size ${size}: every value stayed in range`); }

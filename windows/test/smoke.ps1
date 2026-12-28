@@ -182,13 +182,23 @@ try {
     }
     Check ($dots -eq 6) "the dot is there on every start ($dots of 6)"
 
-    if ($script:failed) {
+    & {
         $env:FALCON_CAT_BROWSER_ARGS = '--remote-debugging-port=9222'
         $again = Start-Process $app -PassThru
         Start-Sleep 8
         $script:report += "     the page says: $(node "$PSScriptRoot/inspect.mjs" 2>&1)"
         $c = Shot '5-inspect'
         $script:report += "     on the screen then: $((Changed $empty $c 700 450 160).n) near, $((Changed $empty $c ($screen.Width - 200) 200 100).n) far"
+        # A surprise, which needs to know where the screen is free. The mouse has to rest, but not for long.
+        $said = Join-Path $out 'box.txt'
+        $asks = Start-Process node -PassThru -NoNewWindow -RedirectStandardOutput $said -ArgumentList "`"$PSScriptRoot/inspect.mjs`"", 'box'
+        for ($i = 0; $i -lt 24 -and -not $asks.HasExited; $i++) {
+            [Win]::SetCursorPos(500 + 30 * ($i % 2), 500) | Out-Null
+            for ($j = 0; $j -lt 12 -and -not $asks.HasExited; $j++) { Start-Sleep -Milliseconds 500 }
+        }
+        $box = "$(Get-Content $said -ErrorAction SilentlyContinue)"
+        (Shot '6-box').Dispose()
+        Check ($box.StartsWith('box')) "brings a cardboard box ($box)"
         Stop-Process -Id $again.Id -Force
         Start-Sleep 2
     }
