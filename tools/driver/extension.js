@@ -3,6 +3,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -247,7 +248,7 @@ export default class Driver extends Extension {
             settings.set_string('eyes', 'match');
             ok(overlay()._coat.eyes === 'bright', '  and back');
             settings.set_string('coat', 'shadow');
-            ok(overlay()._coat.eyes === 'rings' && cat._coatMenu.label.text === 'Cat: Shadow', 'the shadow brings its own ring eyes');
+            ok(overlay()._coat.eyes === 'rings', 'the shadow brings its own ring eyes');
             ok(!overlay()._coat.edge, '  and has no outline');
             settings.set_string('outline', 'on');
             ok(overlay()._coat.edge, '  unless you want one');
@@ -274,14 +275,6 @@ export default class Driver extends Extension {
             ok(pose().loaf === 1, '  and lies down like a loaf');
             await shot('h-loaf');
             settings.set_string('coat', 'midnight');
-            ok(cat._coatMenu.label.text === 'Cat: Midnight', 'the menu follows the setting');
-            cat._indicator.menu.open();
-            cat._coatMenu.menu.open(false);
-            await sleep(500);
-            await shot('i-menu');
-            cat._indicator.menu.close();
-            await sleep(400);
-
             settings.set_boolean('keep-pointer', true);
             await sleep(150);
             ok(tracker.get_pointer_visible() && overlay()._cat.visible && !overlay()._dot.visible, 'keep-pointer: normal pointer plus cat');
@@ -480,14 +473,12 @@ export default class Driver extends Extension {
             }
         };
 
-        // Each story once, from "Surprise me", with a picture every now and then.
+        // Each story once, asked for, with a picture every now and then.
         const surprise = async (kind, seconds, pictures, each = async () => {}) => {
             const brain = overlay()._brain, seen = new Set();
             settings.set_strv('surprises', [kind]);
             await move(x, y + 3, 50);
-            cat._indicator.menu.open();
-            await sleep(300);
-            cat._surpriseItem.activate(null);
+            overlay().surprise(kind);
             let shown = false;
             for (let t = 0, started = 0; t < seconds; t += 0.1) {
                 await sleep(100);
@@ -500,13 +491,12 @@ export default class Driver extends Extension {
                     await shot(`z-${kind}-${pictures.shift()}`);
                 await each(t);
                 if (started && !brain._surprises.playing && !brain.prop)
-                    return ok(kind === 'tail' || kind === 'midnight' ? !shown : shown, `${kind}: plays from the menu and ends (${[...seen]}, ${(t - started).toFixed(0)} s)`);
+                    return ok(kind === 'tail' || kind === 'midnight' ? !shown : shown, `${kind}: plays and ends (${[...seen]}, ${(t - started).toFixed(0)} s)`);
             }
             return ok(false, `${kind} does not end`);
         };
         scenarios.stories = async () => {
             await move(800, 480, 200);
-            ok(cat._spiritMenu.label.text === 'Mood: Playful' && overlay()._brain._surprises._spirit.id === 'playful', 'the mood is in the menu');
             overlay()._brain._surprises._catches = false;
             await surprise('mouse', 25, [2.4, 4, 5, 6]);
             await surprise('tail', 14, [2, 4]);
@@ -548,49 +538,160 @@ export default class Driver extends Extension {
             app.force_exit();
         };
 
-        // The settings window, and what is greyed out when.
-        scenarios.menus = async () => {
-            settings.set_string('spirit', 'calm');
-            settings.set_strv('surprises', []);
-            ok(cat._spiritMenu.label.text === 'Mood: Calm' && !cat._surpriseItem.sensitive, 'no surprises to choose from: the item is greyed out');
-            settings.set_strv('surprises', ['mouse', 'box']);
-            ok(cat._surpriseItem.sensitive, '  and back');
-            settings.set_string('spirit', 'playful');
-            cat._indicator.menu.open();
-            await sleep(400);
-            await shot('i-top');
-            cat._spiritMenu.menu.open(false);
-            await sleep(400);
-            await shot('i-mood');
-            settings.set_boolean('paused', true);
-            ok(!cat._coatMenu.sensitive && !cat._surpriseItem.sensitive, 'a hidden cat has nothing to set');
-            settings.set_boolean('paused', false);
-            ok(cat._coatMenu.sensitive, '  and back');
-            cat._indicator.menu.close();
-            cat.openPreferences();
-            for (let i = 0; i < 60 && !global.get_window_actors().length; i++)
-                await sleep(200);
-            await sleep(2500);
-            const [actor] = global.get_window_actors();
-            ok(!!actor, 'the settings window opens');
-            await shot('j-look');
-            const f = actor.meta_window.get_frame_rect();
-            await move(f.x + 535, f.y + 420, 300);
-            await sleep(400);
+        // The panel under the icon in the top bar, with real clicks.
+        const middle = actor => {
+            const [ax, ay] = actor.get_transformed_position();
+            return [ax + actor.width / 2, ay + actor.height / 2];
+        };
+        const press1 = async actor => {
+            await move(...middle(actor), 120);
+            await sleep(60);
             await click();
+            await sleep(150);
+        };
+        const openPanel = async () => {
+            await press1(cat._indicator);
             await sleep(500);
-            ok(settings.get_boolean('keep-pointer'), '  and its switches work');
-            await click();
-            await sleep(500);
-            await move(f.x + f.width / 2 + 60, f.y + 24, 400);
-            await sleep(500);
-            await click(Clutter.BUTTON_PRIMARY, 120);
-            await move(f.x - 150, f.y + 400, 200);
+        };
+        const {_panel: panel} = cat, {menu} = cat._indicator;
+        const radio = (key, id) => panel._radios.find(r => r.key === key && r.id === id).button;
+        const flip = key => panel._flips.find(f => f.key === key).button;
+        const seated = async () => {
+            for (let i = 0; i < 40 && !(overlay()._brain._perch?.up); i++)
+                await sleep(100);
+            return overlay()._brain;
+        };
+        const cardTop = () => panel._card.get_transformed_position()[1];
+        scenarios.panel = async () => {
+            await openPanel();
+            ok(menu.isOpen, 'a click on the icon opens the panel');
+            await move(1150, 500, 200);
+            let brain = await seated();
+            ok(Math.abs(brain.y - cardTop()) < 3, `the cat sits on it (${Math.round(brain.y)}, its top is ${Math.round(cardTop())})`);
+            await sleep(600);
+            await shot('i-panel');
+            const [, , mask] = global.get_pointer();
+            ok(!mask && panel._card.height < 640, `fits (${panel._card.width}x${panel._card.height})`);
+            ok(panel._pages.height >= panel._home.child.height - 1, '  without scrolling');
+            for (const coat of ['marmalade', 'shadow', 'snow', 'midnight']) {
+                await press1(radio('coat', coat));
+                ok(settings.get_string('coat') === coat && overlay()._coat.id === coat && radio('coat', coat).checked && menu.isOpen, `chooses ${coat}`);
+            }
+            await press1(radio('spirit', 'calm'));
+            ok(settings.get_string('spirit') === 'calm' && !panel._stickers.get('box').own.reactive, 'calm: nothing to tick');
+            await shot('i-calm');
+            await press1(radio('spirit', 'playful'));
+            await press1(panel._stickers.get('tail').own);
+            ok(!settings.get_strv('surprises').includes('tail') && settings.get_strv('surprises').length === 5, 'a surprise can be left out');
+            await press1(panel._stickers.get('tail').own);
+            ok(settings.get_strv('surprises').length === 6, '  and put back');
+            await press1(panel._stickers.get('mouse').play);
+            let kind = null;
+            for (let i = 0; i < 30 && !kind; i++) {
+                await sleep(100);
+                kind = brain._surprises._kind;
+            }
             await sleep(1500);
-            await shot('j-behaviour');
-            settings.set_string('spirit', 'calm');
-            await sleep(700);
-            await shot('j-calm');
+            await shot('i-mouse');
+            ok(brain.prop?.kind === 'mouse' && menu.isOpen, `a sticker shows its surprise (${brain.prop?.kind})`);
+            await press1(flip('sounds'));
+            ok(settings.get_boolean('sounds'), 'the sounds switch');
+            settings.set_boolean('sounds', false);
+            // The slider: a cat that grows while you drag, and a panel that moves only afterwards.
+            const [sx, sy] = middle(panel._slider), before = cardTop();
+            await move(sx, sy, 100);
+            press(Clutter.BUTTON_PRIMARY, true);
+            await move(sx + 40, sy, 200);
+            ok(settings.get_int('size') > 120 && cardTop() === before, `the slider makes it bigger (${settings.get_int('size')})`);
+            press(Clutter.BUTTON_PRIMARY, false);
+            await sleep(900);
+            brain = await seated();
+            await sleep(500);
+            ok(cardTop() > before + 20 && Math.abs(brain.y - cardTop()) < 3, '  and the panel makes room for it');
+            await shot('i-big');
+            settings.set_int('size', 84);
+            await sleep(400);
+            menu.close();
+            await sleep(400);
+            await move(600, 600, 300);
+            await sleep(900);
+            ok(Math.hypot(brain.x - 600, brain.y - 600) < 200 && !panel._timeline.is_playing(), 'closed: it comes back to the pointer, and the pictures stop');
+        };
+        scenarios.panel2 = async () => {
+            await openPanel();
+            const more = panel._footer.get_last_child(), height = panel._card.height;
+            await press1(more);
+            ok(panel._more.visible && panel._card.height === height, 'more settings, in the same place');
+            await shot('j-more');
+            for (const [key, id] of [['eyes', 'rings'], ['outline', 'off'], ['dot', 'red'], ['pointer', 'signs']]) {
+                await press1(radio(key, id));
+                ok(settings.get_string(key) === id && radio(key, id).checked, `chooses ${key} ${id}`);
+            }
+            await press1(flip('keep-pointer'));
+            ok(settings.get_boolean('keep-pointer') && !radio('dot', 'red').reactive, 'no dot: no colour to choose');
+            await press1(flip('keep-pointer'));
+            await press1(flip('sit-on-windows'));
+            await press1(flip('funny-clicks'));
+            ok(!settings.get_boolean('sit-on-windows') && !settings.get_boolean('funny-clicks'), 'the other switches');
+            await shot('j-changed');
+            await press1(panel._more.child.get_last_child());
+            ok(['eyes', 'outline', 'dot', 'pointer', 'sit-on-windows'].every(k => settings.get_user_value(k) === null), 'reset everything');
+            await press1(panel._back);
+            ok(panel._home.visible, 'and back');
+            await press1(panel._show);
+            ok(settings.get_boolean('paused') && !overlay() && !radio('coat', 'snow').reactive && menu.isOpen, 'a hidden cat has nothing to choose');
+            await shot('j-hidden');
+            await press1(panel._show);
+            const brain = await seated();
+            ok(overlay() && brain._perch?.up, '  and it comes back to its place');
+            // With the keyboard only.
+            const keys = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+            const key = async k => {
+                keys.notify_keyval(now(), k, Clutter.KeyState.PRESSED);
+                keys.notify_keyval(now(), k, Clutter.KeyState.RELEASED);
+                await sleep(120);
+            };
+            menu.close();
+            await sleep(300);
+            menu.open();
+            menu.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+            for (let i = 0; i < 4; i++)
+                await key(Clutter.KEY_Tab);
+            const focus = global.stage.get_key_focus();
+            await key(Clutter.KEY_Return);
+            ok(settings.get_string('coat') !== 'midnight' && focus instanceof St.Button, `Tab and Enter choose a cat (${settings.get_string('coat')})`);
+            await key(Clutter.KEY_Escape);
+            ok(!menu.isOpen, 'Escape closes it');
+            new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}).set_string('color-scheme', 'prefer-light');
+            await sleep(500);
+            settings.set_string('coat', 'marmalade');
+            await openPanel();
+            await sleep(1200);
+            await shot('j-light');
+            ok(panel._card.has_style_class_name('light') === (Main.getStyleVariant() === 'light'), 'follows light and dark');
+        };
+
+        // What the panel costs the desktop while it is open.
+        scenarios.panelspeed = async () => {
+            St.Settings.get().uninhibit_animations(); // the shell holds them back without a graphics card
+            await openPanel();
+            await seated();
+            const sketches = panel._alive.map(a => a.sketch);
+            let spent = 0, count = 0, frames = 0;
+            for (const s of sketches) {
+                const {_paint} = s;
+                s._paint = cr => {
+                    const t = now();
+                    _paint(cr);
+                    spent += now() - t;
+                    count++;
+                };
+            }
+            const id = global.stage.connect('after-paint', () => frames++), t0 = now();
+            await sleep(4000);
+            const secs = (now() - t0) / 1e6;
+            global.stage.disconnect(id);
+            ok(spent / 1e6 / secs < 0.36, `the pictures take ${(spent / 1e4 / secs).toFixed(0)} % of the time, ${(spent / 1000 / frames).toFixed(1)} ms per frame; ${(count / secs / sketches.length).toFixed(0)} a second each`);
         };
 
         scenarios.gaits = async () => {

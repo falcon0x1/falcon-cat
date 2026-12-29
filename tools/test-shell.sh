@@ -29,7 +29,7 @@ E
 }
 
 scenarios=("$@")
-[ $# -eq 0 ] && scenarios=(input idle wake lifecycle shapes play jokes gaits stories stories2 stories3 cup menus speed)
+[ $# -eq 0 ] && scenarios=(input idle wake lifecycle shapes play jokes gaits stories stories2 stories3 cup panel panel2 panelspeed speed)
 for s in "${scenarios[@]}"; do run "$s" & done
 wait
 
@@ -38,7 +38,7 @@ for s in "${scenarios[@]}"; do
     out=$root/$s/out
     echo "== $s"
     cat "$out/report.txt"
-    grep -nE "falcon-cat@|JS ERROR|JS WARNING|overlay.js|brain.js|rig.js|disposed|St-CRITICAL" "$out/shell.log" && status=1
+    grep -nE "falcon-cat@|JS ERROR|JS WARNING|overlay.js|brain.js|panel.js|pictures.js|rig.js|disposed|St-CRITICAL" "$out/shell.log" && status=1
     { grep -q "^FAIL" "$out/report.txt" || ! grep -q "^DONE" "$out/report.txt"; } && status=1
 done
 echo "output: $root"

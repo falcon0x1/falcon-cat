@@ -75,6 +75,7 @@ export class Overlay {
         this._press = 0;
         this._pressed = this._primary = this._secondary = false;
         this._timeoutId = this._watchId = 0;
+        this._panel = null;
         this._lastStep = this._lastPaint = 0;
 
         this._brain = new CatBrain({size, onSound});
@@ -188,10 +189,34 @@ export class Overlay {
         this._brain.setSurprises(ids, spirit);
     }
 
-    /** Play a surprise as soon as the pointer rests. */
-    surprise() {
-        this._brain.surprise();
+    /** Play a surprise as soon as the pointer rests: a kind from surprises.js, or any. */
+    surprise(kind) {
+        this._brain.surprise(kind);
         this._wake();
+    }
+
+    /**
+     * The settings panel, while it is open: the cat sits on it, or beside it.
+     *
+     * @param {{x: number, y: number, width: number, height: number, high: boolean}|null} panel - `high`: there is
+     *     room for a cat on top
+     */
+    setPanel(panel) {
+        this._panel = panel;
+        this._settle();
+        this._wake();
+    }
+
+    _settle() {
+        if (!this._panel) {
+            this._brain.setHome(null);
+            return;
+        }
+        const {x, y, width, height, high} = this._panel, size = this._size;
+        this._brain.setHome(high
+            // Left of the middle, where its tail hangs beside the switch and not over it.
+            ? {x, y, width: width * 0.84, flat: false}
+            : {x: x > size * 1.5 ? x - size * 0.75 : x + width + size * 0.75, y: y + height - 4, width: 0, flat: true});
     }
 
     setSize(size) {
@@ -207,6 +232,7 @@ export class Overlay {
                 Math.ceil((PROP_EXTENT.up + PROP_EXTENT.down) * k));
         }
         this._cat.queue_repaint();
+        this._settle();
         this._wake();
     }
 

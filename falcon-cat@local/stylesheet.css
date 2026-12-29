@@ -1,0 +1,48 @@
+/* The settings panel (panel.js). The one accent is the eye colour of the chosen cat, set from there. */
+.falcon-cat-menu, .falcon-cat-menu.popup-menu-content {
+    background-color: transparent; border: none; box-shadow: none; padding: 0; margin: 0;
+}
+.falcon-cat-card {
+    width: 340px; padding: 12px 18px 10px; margin: 0 8px 8px; border-radius: 16px;
+    background-color: #1c2134; color: #eff2fa; font-size: 13px; font-weight: 400;
+    border: 1px solid #333b56; box-shadow: 0 3px 10px rgba(0, 0, 0, .35);
+}
+.falcon-cat-card.light { background-color: #e6eaf4; color: #1b2034; border-color: #cfd6e6; box-shadow: 0 3px 10px rgba(0, 0, 0, .2); }
+
+.falcon-cat-header { spacing: 8px; min-height: 34px; padding-bottom: 8px; }
+.falcon-cat-title { font-size: 22px; font-weight: 700; }
+.falcon-cat-heading { font-size: 14px; font-weight: 700; padding-top: 12px; }
+.falcon-cat-small { font-size: 12px; color: #a9b2cc; }
+.light .falcon-cat-small { color: #535c78; }
+.falcon-cat-footer { padding-top: 8px; }
+
+.falcon-cat-flip { border-radius: 8px; padding: 4px 0; }
+.falcon-cat-quiet { border-radius: 6px; padding: 6px 8px; font-weight: 700; }
+.falcon-cat-back { font-size: 24px; padding: 0 10px 2px; }
+.falcon-cat-flip:focus, .falcon-cat-quiet:hover, .falcon-cat-quiet:focus, .falcon-cat-sticker:hover, .falcon-cat-sticker:focus, .falcon-cat-tick:focus,
+.falcon-cat-row:focus { background-color: #2a3149; }
+.light .falcon-cat-flip:focus, .light .falcon-cat-quiet:hover, .light .falcon-cat-quiet:focus, .light .falcon-cat-sticker:hover,
+.light .falcon-cat-sticker:focus, .light .falcon-cat-tick:focus, .light .falcon-cat-row:focus { background-color: #f7f9fe; }
+
+/* A ring round what is chosen. */
+.falcon-cat-round, .falcon-cat-mood, .falcon-cat-pointer, .falcon-cat-dot { padding: 2px; border: 2px solid transparent; }
+.falcon-cat-round, .falcon-cat-dot { border-radius: 99px; }
+.falcon-cat-mood { border-radius: 14px; }
+.falcon-cat-pointer { border-radius: 10px; }
+.falcon-cat-round:focus, .falcon-cat-mood:focus, .falcon-cat-pointer:focus, .falcon-cat-dot:focus { border-color: #7a85a6; }
+.falcon-cat-round:checked, .falcon-cat-mood:checked, .falcon-cat-pointer:checked, .falcon-cat-dot:checked { border-color: #eff2fa; }
+.light .falcon-cat-round:checked, .light .falcon-cat-mood:checked, .light .falcon-cat-pointer:checked, .light .falcon-cat-dot:checked { border-color: #1b2034; }
+.falcon-cat-dot { padding: 0; }
+
+.falcon-cat-size { spacing: 10px; height: 40px; padding-top: 8px; }
+.falcon-cat-card .slider { color: #ffffff; }
+.falcon-cat-moods { spacing: 5px; padding-top: 6px; }
+.falcon-cat-mood-name { font-weight: 700; padding: 4px 4px 0; }
+.falcon-cat-mood-about { padding: 0 4px; }
+.falcon-cat-sticker { border-radius: 10px; }
+.falcon-cat-tick { border-radius: 6px; padding: 2px 4px; font-size: 12px; }
+
+.falcon-cat-row { spacing: 12px; min-height: 42px; border-radius: 8px; }
+.falcon-cat-word { padding: 4px 9px; border-radius: 6px; border: 1px solid #7a85a6; }
+.falcon-cat-word:focus { border-color: #eff2fa; }
+.light .falcon-cat-word:focus { border-color: #1b2034; }
