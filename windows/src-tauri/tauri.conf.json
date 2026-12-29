@@ -20,6 +20,8 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "falcon0x1",
+    "copyright": "Copyright (c) 2026 falcon0x1. All rights reserved.",
+    "license": "LicenseRef-Falcon-Cat",
     "shortDescription": "A small cat that chases your mouse pointer",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
     "windows": {

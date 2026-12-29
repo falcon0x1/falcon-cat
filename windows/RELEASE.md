@@ -24,3 +24,5 @@ The right mouse button still has a short menu. **Start with Windows** is under *
 - If anything goes wrong, end `falcon-cat` in the Task Manager; the normal pointer comes back by itself.
 
 On Linux with GNOME 50, use `install.sh` from the repository instead.
+
+Copyright (c) 2026 falcon0x1. All rights reserved. Free to use; not to be republished or sold. See LICENSE.

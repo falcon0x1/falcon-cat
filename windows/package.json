@@ -1,6 +1,8 @@
 {
   "name": "falcon-cat-windows",
   "private": true,
+  "author": "falcon0x1",
+  "license": "SEE LICENSE IN ../LICENSE",
   "version": "0.1.5",
   "type": "module",
   "scripts": {

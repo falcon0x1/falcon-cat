@@ -3,6 +3,7 @@ name = "falcon-cat"
 version = "0.1.5"
 description = "A small cat that chases your mouse pointer"
 authors = ["falcon0x1"]
+license-file = "../../LICENSE"
 repository = "https://github.com/falcon0x1/falcon-cat"
 edition = "2021"
 publish = false

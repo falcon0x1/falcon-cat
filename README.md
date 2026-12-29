@@ -129,3 +129,10 @@ pointer comes back by itself.
 - `scene.js` and all the drawing files are shared with Windows. There, `windows/src/cairo.js` draws them on a
   web page, `windows/src/panel.js` is the settings panel, `windows/src-tauri` is the window, the mouse and the system pointers, and
   `node windows/test/run.mjs` tries the page with a pretend Windows (needs Playwright).
+
+## License
+
+Copyright © 2026 [falcon0x1](https://github.com/falcon0x1). All rights reserved.
+
+You can use Falcon Cat for free. You may not publish or sell it, or parts of it, or present it as your own work.
+Share the link instead. The full terms are in [LICENSE](LICENSE).
