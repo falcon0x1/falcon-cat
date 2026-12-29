@@ -32,7 +32,7 @@ const browser = await chromium.launch();
 const SCALE = 1.5;
 const context = await browser.newContext({viewport: {width: 1000, height: 640}, deviceScaleFactor: SCALE});
 const page = await context.newPage(), panel = await context.newPage();
-await panel.setViewportSize({width: 376, height: 544});
+await panel.setViewportSize({width: 376, height: 592});
 for (const p of [page, panel]) {
     p.on('pageerror', e => ok(false, `page error: ${e.message}`));
     p.on('console', m => m.type() === 'error' && ok(false, `console: ${m.text()}`));
@@ -215,6 +215,11 @@ await choose('coat', 'shadow');
 await sleep(300);
 await shot('5-shadow');
 await panelShot('p2-shadow');
+await choose('coat', 'horus');
+await shot('5-falcon');
+await panelShot('p2-falcon');
+ok(await panel.innerText('#title') === 'Horus' && await page.evaluate(() => true), 'there is a falcon as well');
+await choose('coat', 'shadow');
 ok(await chosen('coat', 'shadow') && !await chosen('coat', 'midnight') && await panel.innerText('#title') === 'Shadow', 'the panel switches the coat');
 // How many bright pixels: the outline is the only thing about Shadow that has them.
 const bright = () => page.evaluate(() => {

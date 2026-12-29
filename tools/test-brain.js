@@ -10,7 +10,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const SIZE = 96, k = SIZE / 100, DT = 1 / 60;
 const RANGES = {stride: [0, 1], moving: [0, 1], run: [0, 1], sit: [0, 1], nap: [0, 1], loaf: [0, 1], swat: [0, 1], roll: [0, 1], stretch: [0, 1],
-    reach: [0, 1], sneak: [0, 1], prance: [0, 1], weary: [0, 1], trot: [0, 1], bound: [0, 1], wild: [0, 1], skid: [0, 1], both: [0, 1], tug: [0, 1], dangle: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1], lean: [-1, 1], bend: [-1, 1], squish: [-.25, .25], aloft: [0, 200],
+    reach: [0, 1], sneak: [0, 1], prance: [0, 1], weary: [0, 1], trot: [0, 1], bound: [0, 1], wild: [0, 1], skid: [0, 1], both: [0, 1], tug: [0, 1], dangle: [0, 1], miss: [0, 1], jump: [0, 1], angry: [0, 1], tilt: [0, 1], hop: [0, 1], crouch: [0, 1], groom: [0, 1], happy: [0, 1], dizzy: [0, 1], lean: [-1, 1], bend: [-1, 1], squish: [-.25, .25], aloft: [0, 200], fly: [0, 1], flap: [0, 1], glide: [0, 1],
     mouth: [0, 1], blink: [0, 1], ears: [-1, 1], headYaw: [-1, 1], headPitch: [-1, 1], tail: [-1, 1], yaw: [-3.15, 3.15], t: [0, 1e9]};
 
 function make(size = SIZE) {
@@ -167,10 +167,16 @@ for (const {id} of SURPRISES) {
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
-for (const size of [48, 96, 200]) { const c = make(size); c.b.setArea(AREA); c.b.setSurprises(SURPRISES.map(s => s.id), 'crazy'); let v = [0, 0], p = [800, 500];
+{ const c = make(); c.b.setWinged(true); c.run(1); let up = 0, early = 0; c.run(1, t => { up = Math.max(up, c.b.pose.fly); return [800 + 900 * Math.min(1, t * 2), 500]; }); ok(up === 1, 'with wings it flies after the dot');
+  let brake = 0; c.run(2, () => { brake = Math.max(brake, c.b.pose.skid); }); ok(c.b.pose.fly === 0 && gap(c) < 1.4 && c.b.pose.sit > 0, `  and lands beside it (${gap(c).toFixed(2)})`);
+  c.run(1, t => { early = Math.max(early, c.b.pose.fly); return [1700 + 60 * t, 500]; }); ok(early === 0, '  but walks a few steps');
+  c.run(1); c.sounds.length = 0; c.b.press(); let hit = 0; c.run(.4, () => { hit = Math.max(hit, c.b.pose.swat); }); c.b.release(); ok(hit === .4, '  strikes and holds on with the button'); c.b.meow(); c.run(1); ok(c.sounds.includes('screech') && !c.sounds.includes('meow'), `  cries like a falcon (${c.sounds})`);
+  c.b.setWinged(false); c.run(.6, t => [1700 - 900 * t, 500]); ok(c.b.pose.fly === 0, '  a cat does not'); }
+{ const c = make(); let brakes = 0; c.b.setWinged(true); c.run(1); for (const x of [2600, 200, 2600]) { c.run(.35, t => [c.b._px + (x - c.b._px) * .2, 500]); c.run(1.4, () => { brakes = Math.max(brakes, c.b.pose.skid); }); } ok(brakes > .5, `spreads its wings to brake (${brakes.toFixed(2)})`); }
+for (const [size, winged] of [[48, false], [96, false], [200, false], [96, true]]) { const c = make(size); c.b.setWinged(winged); c.b.setArea(AREA); c.b.setSurprises(SURPRISES.map(s => s.id), 'crazy'); let v = [0, 0], p = [800, 500];
   for (let i = 0; i < 400; i++) { if (random() < .3) v = [(random() - .5) * 6000 * (random() ** 3), (random() - .5) * 4000 * (random() ** 3)]; if (random() < .2) v = [0, 0]; if (random() < .3) c.b.press(); if (random() < .3) c.b.release(); if (random() < .1) c.b.meow(); if (random() < .2) c.b.setMood([null, 'resize', 'link', 'text', 'busy', 'grab'][Math.floor(random() * 6)], [0, 1, 2, -1][Math.floor(random() * 4)] * Math.PI / 4);
     if (random() < .05) c.b.surprise();
     if (random() < .1) c.b.setWindow(random() < .3 ? null : {x: random() * 2000, y: 150 + random() * 1500, width: 50 + random() * 1500});
     c.run(random() * (random() < .05 ? 20 : .5), () => (p = [Math.min(3840, Math.max(0, p[0] + v[0] * DT)), Math.min(2160, Math.max(0, p[1] + v[1] * DT))])); }
-  ok(true, `fuzz at size ${size}: every value stayed in range`); }
+  ok(true, `fuzz at size ${size}${winged ? ', winged' : ''}: every value stayed in range`); }
 print(failed ? `${failed} FAILED` : 'all passed'); System.exit(failed ? 1 : 0);

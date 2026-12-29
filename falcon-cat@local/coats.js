@@ -1,5 +1,6 @@
 // Every colour is [r, g, b] in 0..1. `pattern` tells the rig which markings to
-// draw on top of `base`: solid | tabby | tuxedo | siamese | calico.
+// draw on top of `base`: solid | tabby | spotted | tuxedo | siamese | calico. A falcon has its own
+// (falcon.js): `base` is its back and wings, `mark` its hood and bars, `nose` its feet and beak.
 const hex = s => [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
 
 const coat = (id, name, pattern, c) => Object.freeze({
@@ -12,7 +13,7 @@ const coat = (id, name, pattern, c) => Object.freeze({
     nose: hex(c.nose),       // nose, inner ear, tongue
     outline: hex(c.outline), // sticker edge around the whole silhouette
     edge: c.edge ?? true,    // whether that edge is drawn unless you choose otherwise
-    build: c.build ?? 'plush', // proportions: plush | sleek
+    build: c.build ?? 'plush', // proportions: plush | sleek; or another animal: falcon
     plain: !!c.plain,        // a silhouette: no nose, resting mouth or inner ears
     eyes: c.eyes ?? 'bright', // the eyes it has unless you choose others
 });
@@ -26,6 +27,14 @@ export const COATS = Object.freeze([
     coat('siamese', 'Siamese', 'siamese', {base: 'efe2cf', mark: '5a4136', belly: 'fbf4e8', line: 'b79f86', eye: '4a9be0', nose: '7a5348', outline: 'ffffff'}),
     coat('calico', 'Calico', 'calico', {base: 'f7f2ea', mark: 'df8a42', belly: '2a262b', line: 'b9ab9a', eye: '6aa35a', nose: 'e0908e', outline: 'ffffff'}),
     coat('snow', 'Snow', 'solid', {base: 'f4f3f0', mark: 'dedbd5', belly: 'ffffff', line: 'b3aea6', eye: '58a7d8', nose: 'e9a3a3', outline: '3a3842'}),
+    coat('nile', 'Nile', 'spotted', {base: 'd9b98a', mark: '5b4030', belly: 'f4e3c4', line: '8f6d49', eye: '9cc05a', nose: 'b9665a', outline: 'fffaf0', build: 'sleek'}),
+    coat('nimbus', 'Nimbus', 'solid', {base: '7487a3', mark: '61738e', belly: '8b9db8', line: '4a5a73', eye: 'f0a63c', nose: '55607a', outline: 'fbfcff'}),
+    coat('domino', 'Domino', 'calico', {base: 'faf8f3', mark: '26242b', belly: '26242b', line: 'a9a5a0', eye: 'e2b93f', nose: 'e59aa0', outline: 'ffffff'}),
+    coat('ember', 'Ember', 'calico', {base: '3a2a26', mark: 'd9772f', belly: 'f0c48d', line: '7a5a4c', eye: 'e8a53a', nose: 'c0766c', outline: 'fdf6ec'}),
+    coat('cocoa', 'Cocoa', 'tabby', {base: '8a5d42', mark: '52321f', belly: 'e6cdb0', line: '3f2618', eye: '6cc0a0', nose: 'd18878', outline: 'fff8f0'}),
+    coat('horus', 'Horus', 'falcon', {base: '5d6f89', mark: '262c3a', belly: 'f7efe1', line: '2f394b', eye: 'd08a34', nose: 'f5bd2e', outline: 'fdfcf8', build: 'falcon'}),
+    coat('sahara', 'Sahara', 'falcon', {base: 'b9824f', mark: '5e3a22', belly: 'fdf0d9', line: '6b4326', eye: 'd9a04a', nose: 'f2b13a', outline: 'fffaf0', build: 'falcon'}),
+    coat('blizzard', 'Blizzard', 'falcon', {base: 'e9ecf1', mark: '8d97a8', belly: 'ffffff', line: '7f899b', eye: '4a86c4', nose: 'f3b84a', outline: '39404f', build: 'falcon'}),
 ]);
 
 export const coatById = id => COATS.find(c => c.id === id) ?? COATS[0];
@@ -62,3 +71,6 @@ export function eyesById(id) {
 export function outlineById(id) {
     return OUTLINES.find(outline => outline.id === id) ?? OUTLINES[0];
 }
+
+/** @returns {boolean} whether it has wings and uses them */
+export const flies = coat => coat.build === 'falcon';

@@ -90,6 +90,7 @@ export class SettingsPanel {
         this._settings = settings;
         this._getOverlay = getOverlay;
         this._radios = []; // {button, key, id}
+        this._portraits = [];
         this._flips = [];  // {button, key, inverted}
         this._alive = [];  // the pictures that move: {sketch, look}
         this._palette = PALETTES.dark;
@@ -145,8 +146,9 @@ export class SettingsPanel {
     }
 
     _buildHome() {
-        this._cats = line({}, ...COATS.map(({id, name, eye}, i) => {
+        const cats = COATS.map(({id, name, eye}, i) => {
             const portrait = new Portrait(id, i);
+            this._portraits.push(portrait);
             const sketch = new Sketch(portrait.w, portrait.h, cr => {
                 cr.arc(20, 20, 20, 0, 2 * Math.PI);
                 cr.setSourceRGB(...eye);
@@ -156,7 +158,8 @@ export class SettingsPanel {
             }, 34);
             this._alive.push({sketch, look: (t, dt) => portrait.look(t, dt, this._pointerFrom(sketch))});
             return this._radio('coat', id, name, sketch, 'falcon-cat-round');
-        }));
+        });
+        this._cats = stack({}, ...Array.from({length: Math.ceil(cats.length / 8)}, (_, i) => line({}, ...cats.slice(i * 8, i * 8 + 8))));
 
         const [small, big] = ['small', 'big'].map(id => this._moving(SIZE_PICTURES[id]));
         small.y_align = big.y_align = Clutter.ActorAlign.END;
@@ -234,7 +237,7 @@ export class SettingsPanel {
         reset.x_align = Clutter.ActorAlign.START;
         this._funny = this._flip('funny-clicks', 'Funny clicks', false, false, 'Slams, misses and frights');
         this._dots = this._row('Its colour', pictures('dot', 'Colour of the dot', DOTS, dotPicture, 24, 'falcon-cat-dot'));
-        this._pointers = this._row('Over links and edges', pictures('pointer', 'Over links and edges', POINTERS, pointerPicture, 32, 'falcon-cat-pointer', 6));
+        this._pointers = stack({}, text('Over links and edges', 'falcon-cat-above'), pictures('pointer', 'Over links and edges', POINTERS, pointerPicture, 32, 'falcon-cat-pointer', 6));
         return stack({style_class: 'falcon-cat-page'},
             heading('The cat'),
             this._row('Eyes', words('eyes', 'Eyes', EYES)),
@@ -480,7 +483,8 @@ export class SettingsPanel {
     _pointerFrom(sketch) {
         const [px, py] = global.get_pointer(), [x, y] = sketch.get_transformed_position(), {width} = sketch;
         const dx = px - x - width / 2, dy = py - y - width / 2;
-        return {dx, dy, over: Math.hypot(dx, dy) < width / 2};
+        // Before it is laid out for the first time it is nowhere.
+        return Number.isFinite(dx + dy) ? {dx, dy, over: Math.hypot(dx, dy) < width / 2} : null;
     }
 
     get _time() {

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cat = join(here, '..', 'falcon-cat@local'), dist = join(here, 'dist');
-const SHARED = ['brain.js', 'coats.js', 'dot.js', 'effects.js', 'pictures.js', 'pointers.js', 'props.js', 'rig.js', 'scene.js', 'sounds.js', 'surprises.js'];
+const SHARED = ['animals.js', 'brain.js', 'coats.js', 'dot.js', 'effects.js', 'falcon.js', 'pictures.js', 'pointers.js', 'props.js', 'rig.js', 'scene.js', 'sounds.js', 'surprises.js'];
 
 rmSync(dist, {recursive: true, force: true});
 mkdirSync(join(dist, 'cat'), {recursive: true});

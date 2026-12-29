@@ -170,6 +170,32 @@ def crash():
     return room(x, 0.12)
 
 
+def screech(notes, low, high):
+    """kree - kree: a falcon; each cry goes up, breaks and falls off."""
+    out = []
+    for i in range(notes):
+        n = int(SR * (0.17 if i < notes - 1 else 0.3))
+        t = np.linspace(0, 1, n)
+        f = curve(t, (0, low), (0.25, high), (0.6, high * 0.94), (1, low * 0.8)) * (1 + 0.02 * waver(n, 0.003))
+        phase = 2 * np.pi * np.cumsum(f) / SR
+        x = np.sin(phase) + 0.45 * np.sin(2 * phase) + 0.2 * np.sin(3 * phase)
+        rasp = 1 + 0.45 * np.sin(2 * np.pi * 92 * t * n / SR)
+        hiss = band(rng.standard_normal(n), 1800, 6000)
+        out += [(x * rasp + 0.5 * hiss / np.abs(hiss).max()) * curve(t, (0, 0), (0.08, 1), (0.6, 0.8), (1, 0)), np.zeros(int(SR * 0.04))]
+    return room(np.concatenate(out), 0.14)
+
+
+def trill():
+    """A contented falcon, quietly to itself."""
+    out = []
+    for i in range(6):
+        n = int(SR * 0.055)
+        t = np.linspace(0, 1, n)
+        phase = 2 * np.pi * np.cumsum(curve(t, (0, 1500 - 60 * i), (0.5, 1950 - 70 * i), (1, 1400 - 60 * i))) / SR
+        out += [(np.sin(phase) + 0.2 * np.sin(2 * phase)) * np.sin(np.pi * t) ** 1.5 * (1 - 0.1 * i), np.zeros(int(SR * 0.03))]
+    return room(np.concatenate(out), 0.16)
+
+
 save("meow", meow(0.72, [(0, 520), (0.2, 660), (0.45, 700), (0.75, 630), (1, 470)], 1), 0.5)
 save("meow-2", meow(0.5, [(0, 600), (0.3, 780), (0.6, 800), (1, 640)], 1.06), 0.45)
 save("meow-3", meow(0.95, [(0, 470), (0.15, 600), (0.35, 720), (0.6, 640), (0.85, 560), (1, 420)], 0.95), 0.5)
@@ -180,3 +206,6 @@ save("pat", pat(), 0.3)
 save("squeak", squeak(), 0.22)
 save("thump", thump(), 0.35)
 save("crash", crash(), 0.32)
+save("screech", screech(3, 1700, 2500), 0.3)
+save("screech-2", screech(2, 1850, 2700), 0.3)
+save("trill", trill(), 0.28)

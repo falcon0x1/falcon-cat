@@ -13,15 +13,15 @@ const TAU = PI * 2, HALF = PI / 2;
 let CE = .829, SE = .559;                                          // camera elevation ~34 degrees; a build may have its own
 const EDGE = 5.2, LW = 1.5;                                        // sticker edge, contour line
 
-const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
-const lerp = (a, b, k) => a + (b - a) * k;
-const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };   // also falls, if b < a
-const bump = (a, b, c, d, x) => smooth(a, b, x) * (1 - smooth(c, d, x));
-const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-const wrap = a => a - TAU * Math.round(a / TAU);
-const lerpN = (a, b, k) => k <= 0 ? a : k >= 1 ? b : a.map((v, i) => v + (b[i] - v) * k);
-const lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2];
-const sc = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
+export const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+export const lerp = (a, b, k) => a + (b - a) * k;
+export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };   // also falls, if b < a
+export const bump = (a, b, c, d, x) => smooth(a, b, x) * (1 - smooth(c, d, x));
+export const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+export const wrap = a => a - TAU * Math.round(a / TAU);
+export const lerpN = (a, b, k) => k <= 0 ? a : k >= 1 ? b : a.map((v, i) => v + (b[i] - v) * k);
+export const lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2];
+export const sc = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
 
 // ---------- palette (a pure function of the coat, cached) ----------
 const palettes = new WeakMap();
@@ -41,9 +41,9 @@ function palette(coat) {
         mouthIn: mix(nose, [.35, .05, .1], .72),
         tongue: mix(nose, [1, .55, .58], .55),
         inner: mix(nose, base, .2),
-        muzzle: pied ? mix(base, white, .6) : pattern === 'siamese' ? mix(mark, base, .1) : belly,
+        muzzle: pied ? dark ? mix(base, belly, .6) : mix(base, white, .6) : pattern === 'siamese' ? mix(mark, base, .1) : belly,
         mouth: lum(pied || pattern !== 'siamese' ? (pied ? base : belly) : mark) < .3 ? mix(line, white, .45) : mix(nose, black, .62),
-        bib: pattern === 'siamese' ? mix(base, belly, .8) : pied ? mix(base, white, .5) : belly,
+        bib: pattern === 'siamese' ? mix(base, belly, .8) : pied ? dark ? mix(base, belly, .5) : mix(base, white, .5) : belly,
         paw: pattern === 'tabby' || pattern === 'tuxedo' ? belly : pattern === 'siamese' ? mark : base,
     };
     palettes.set(coat, p);
@@ -113,7 +113,7 @@ function tube(P, R, e = 0, a = 0, b = P.length - 1) {
     cr.closePath();
 }
 
-const ell = (c, A, B, C) => [c[0], c[1], A[0] * A[0] + B[0] * B[0] + C[0] * C[0], A[1] * A[1] + B[1] * B[1] + C[1] * C[1], A[0] * A[1] + B[0] * B[1] + C[0] * C[1]];
+export const ell = (c, A, B, C) => [c[0], c[1], A[0] * A[0] + B[0] * B[0] + C[0] * C[0], A[1] * A[1] + B[1] * B[1] + C[1] * C[1], A[0] * A[1] + B[0] * B[1] + C[0] * C[1]];
 // smallest convex outline round some projected ellipsoids, from their support functions
 function blob(list, e = 0, step = 1, ox = 0, oy = 0) {
     for (let i = 0; i < N; i += step) {
@@ -147,7 +147,7 @@ const ink = (c, a = 1) => cr.setSourceRGBA(c[0], c[1], c[2], a);
 const fill = (c, a = 1) => { ink(c, a); cr.fill(); };
 const stroke = (c, w, a = 1) => { ink(c, a); cr.setLineWidth(w); cr.stroke(); };
 // Catmull-Rom through control rows
-function spline(K, n, closed = false) {
+export function spline(K, n, closed = false) {
     const out = [], m = closed ? K.length : K.length - 1, L = K.length;
     const g = closed ? i => K[(i + L) % L] : i => K[clamp(i, 0, L - 1)];
     for (let i = 0; i < n + (closed ? 0 : 1); i++) {
@@ -159,7 +159,7 @@ function spline(K, n, closed = false) {
 }
 
 // ---------- the surface of an ellipsoid, addressed by unit-sphere directions ----------
-function surface(c, F, S, U, rf, rs, ru) {
+export function surface(c, F, S, U, rf, rs, ru) {
     let vx = F[2] / rf, vy = S[2] / rs, vz = U[2] / ru;
     const l = hypot(vx, vy, vz); vx /= l; vy /= l; vz /= l;
     const put = (f, s, u, m = 1) => { f *= rf * m; s *= rs * m; u *= ru * m; return [c[0] + F[0] * f + S[0] * s + U[0] * u, c[1] + F[1] * f + S[1] * s + U[1] * u]; };
@@ -333,12 +333,15 @@ const blendPose = (a, b, k) => {
 };
 
 // one foot of the gait: [forward offset, lift] for phase p, duty = share of the cycle on the ground
-function foot(p, duty, reach, lift) {
+export function foot(p, duty, reach, lift) {
     p -= floor(p);
     if (p < duty) return [reach * (1 - 2 * p / duty), 0];
     const q = (p - duty) / (1 - duty);
     return [reach * (2 * (q * q * (3 - 2 * q)) - 1), lift * sin(PI * q) ** .9];
 }
+
+// Where a spotted cat has them: along the back, round it, and how long and wide.
+const SPOTS = [.1, .27, .44, .61, .78].flatMap((t, i) => [-2, -1, 0, 1, 2].map(n => [t + (n % 2 ? .08 : 0), n * .62 + (i % 2 ? .06 : -.06), n ? .05 : .055, n ? .19 : .14]));
 
 export function drawCat(cr_, pose, coat) {
     cr = cr_;
@@ -581,13 +584,14 @@ export function drawCat(cr_, pose, coat) {
 
     const tailC = pattern === 'siamese' ? mark : pattern === 'calico' ? belly : base;
     // A plain cat is one black shape: no contours, only the few soft lines drawn at the end.
+    const striped = pattern === 'tabby' || pattern === 'spotted';
     const contour = (a = 1) => coat.plain ? cr.newPath() : fill(line, a);
     const paintTail = (a, b, front) => {
         const cut = front ? 1.2 : 0;
         if (!front || b - a > 2.6) tube(TP, TR, LW, a + (front && a === 0 ? 2.2 : cut), b === NT ? NT : b - cut); contour();
         tube(TP, TR, 0, a, b); fill(tailC);
         const band = (x, y, c) => { x = max(x, a); y = min(y, b); if (y > x) { tube(TP, TR, 0, x, y); fill(c); } };
-        if (pattern === 'tabby') {
+        if (striped) {
             const arc = x => {             // near half of the cross-section at x
                 const c = at(TP, x), p = at(TP, max(0, x - .4)), q = at(TP, min(NT, x + .4)), T = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = hypot(...T) || 1, m = hypot(T[0], T[1]) || 1e-3, r = atR(TR, x), k = T[2] / l, P = [];
                 for (let i = 0; i <= 6; i++) { const u = cos(PI * i / 6) * r / m, v = -sin(PI * i / 6) * k * r / m; P.push([c[0] - T[1] * u + T[0] * v, c[1] + T[0] * u + T[1] * v]); }
@@ -639,7 +643,8 @@ export function drawCat(cr_, pose, coat) {
             for (let i = 0; i <= 10; i++) { const a = lerp(p, q, i / 10), z = wrap(a) / len, h = wd * sqrt(max(0, 1 - z * z)) + .003, m = t - .06 * abs(z); P.push(skin(m - h).pt(a)); Q.push(skin(m + h).pt(a)); }
             poly(P.concat(Q.reverse())); fill(mark);
         }
-        if (pattern === 'calico') for (const [t, a, rt, ra, c] of [[.2, .5, .2, .8, mark], [.55, -.55, .17, .75, belly], [.84, .75, .1, .5, mark], [.06, -1.0, .1, .6, belly]]) {
+        const patches = pattern === 'calico' ? [[.2, .5, .2, .8, mark], [.55, -.55, .17, .75, belly], [.84, .75, .1, .5, mark], [.06, -1.0, .1, .6, belly]] : pattern === 'spotted' ? SPOTS.map(q => [...q, mark]) : [];
+        for (const [t, a, rt, ra, c] of patches) {
             const P = [], Q = [];
             for (let i = 0; i <= 10; i++) { const z = -cos(PI * i / 10), x = skin(t + rt * z), [p, q] = x.span(a + .12 * sin(3 * z + t * 9), ra * sqrt(max(0, 1 - z * z))); P.push(x.pt(p)); Q.push(x.pt(q)); }
             poly(P.concat(Q.reverse())); fill(c);
@@ -674,7 +679,7 @@ export function drawCat(cr_, pose, coat) {
             }
             face(A.concat(B.reverse()), mark);
         };
-        if (pattern === 'tabby') {
+        if (striped) {
             lens(.8, 0, .46, -.8, 0, .7, .085);
             for (const s of [1, -1]) { lens(.78, .2 * s, .56, -.85, .5 * s, .45, .07); lens(.42, .95 * s, -.02, -.25, .95 * s, .12, .06); lens(.42, .95 * s, -.3, -.25, .95 * s, -.25, .06); }
         }

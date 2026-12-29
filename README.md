@@ -1,10 +1,10 @@
 # Falcon Cat
 
-Your mouse pointer becomes a dot, and a small cat chases it around the desktop.
+Your mouse pointer becomes a dot, and a small cat, or a falcon, chases it around the desktop.
 It is a GNOME Shell extension for GNOME 50, and works on Wayland. There is also a
 [version for Windows](#windows).
 
-![The eight coats](docs/coats.png)
+![The cats and the falcons](docs/coats.png)
 
 ## Install
 
@@ -66,17 +66,36 @@ Where the arrow would change shape, the dot turns into paws and the cat joins in
 
 Any other shape, such as "not allowed" or a drawing app's brush, is shown by the real pointer.
 
+## The falcon
+
+Horus, Sahara and Blizzard are falcons. They have a body and ways of their own:
+
+| You | The falcon |
+| --- | --- |
+| move the pointer far | flies after it, beating its wings and gliding |
+| stop | spreads its wings to brake, and lands beside the dot |
+| move a little | walks a few steps, nodding |
+| click | leaps up and strikes with its claws, and spreads its wings over what it has while you hold |
+| right or middle click | cries |
+| stop for a while | preens, sinks down into its feathers and sleeps |
+
+It does all the surprises as well.
+
 ## The cat icon in the top bar
 
-- **Show the cat**: off means your normal pointer back and no cat.
-- **Cat**: eight of them. Shadow is plain black, slim and tall-eared.
+Click it and a panel opens, with everything to choose as living pictures. The cat comes and sits on top of it, so you
+see at once what you are choosing.
+
+- **Thirteen cats and three falcons**, looking out of round windows. Shadow is plain black, slim and tall-eared; Nile is
+  slim too, with spots.
+- **Size**, and **Show the cat**: off means your normal pointer back and no cat.
 - **Mood**: *Calm* makes no jokes and no surprises, *Playful* has a surprise every few minutes, *Crazy* one every
   minute or so.
-- **Size** and **Sounds**. Sounds are off by default.
-- **Surprise me**: one right away.
-- **Settings…** opens a window with the rest: its eyes and outline, whether there is a dot instead of the arrow, its
-  colour, what it turns into over links, text and edges, funny clicks, sitting on windows, each surprise on its
-  own, and **Reset everything**.
+- **Surprises**: press one to see it right away. Untick those that should not come by themselves.
+- **Sounds** are off by default.
+- **More settings**: its eyes and light edge, sitting on windows, funny clicks, whether there is a dot instead of the
+  arrow, its colour, what it turns into over links, text and edges (paws, a tail, fish, yarn, feathers, or the dot with
+  signs), and **Reset everything**.
 
 What would do nothing right now is greyed out.
 
@@ -85,7 +104,7 @@ screen, while the screen magnifier is on, and in pictures taken with the screens
 
 ## Windows
 
-The same cat for Windows 10 and 11, in `windows/`. It is a first trial version. The cat icon sits in the
+The same cat for Windows 10 and 11, in `windows/`. It is an early version. The cat icon sits in the
 notification area by the clock (perhaps behind the little `^`). Click it and a small panel opens, with everything to
 choose as pictures. The cat comes and sits on top of it, so you see at once what you are choosing. The right mouse
 button has a short menu: show the cat, surprise me, settings, quit.
@@ -117,7 +136,7 @@ pointer comes back by itself.
 ## For tinkering
 
 - `falcon-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
-  screen, `extension.js` is the menu, `prefs.js` the settings window, `surprises.js`
+  screen, `extension.js` starts it all, `panel.js` is the settings panel and `pictures.js` what moves in it, `surprises.js`
   has the little stories, `props.js` draws the mouse, the box and the rest, `coats.js` has the colours,
   `dot.js` is the dot, `pointers.js` the paws and tails, `shapes.js` recognises the pointer's shape,
   `effects.js` the hearts, stars, dust and Zs.

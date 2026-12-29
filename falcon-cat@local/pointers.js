@@ -1,5 +1,5 @@
 // Pointers for every moment the dot cannot say what a click will do: made of paws, of a
-// tail, or of the dot itself with small signs. The hotspot is always the origin.
+// tail, of a fish, a thread of yarn or a feather, or of the dot itself with small signs. The hotspot is always the origin.
 import Cairo from 'cairo';
 
 export const POINTER_SIZE = 72; // px, room for the widest pointer
@@ -8,6 +8,9 @@ export const POINTER_SIZE = 72; // px, room for the widest pointer
 export const POINTERS = Object.freeze([
     {id: 'paws', name: 'Paws'},
     {id: 'tail', name: 'Tail'},
+    {id: 'fish', name: 'Fish'},
+    {id: 'yarn', name: 'Yarn'},
+    {id: 'feather', name: 'Feather'},
     {id: 'signs', name: 'Dot with signs'},
     {id: 'system', name: 'System'},
 ]);
@@ -227,7 +230,225 @@ const SIGNS = {
     },
 };
 
-const PAINT = {paws: PAWS, tail: TAIL, signs: SIGNS};
+// A shape and what is drawn inside it, with a rim round the whole.
+function solid(cr, {fill, edge}, path) {
+    cr.setLineJoin(Cairo.LineJoin.ROUND);
+    cr.newPath();
+    path();
+    cr.setSourceRGB(...edge);
+    cr.setLineWidth(2 * RIM);
+    cr.strokePreserve();
+    cr.setSourceRGB(...fill);
+    cr.fill();
+}
+
+const thin = (cr, colour, width, path) => {
+    cr.setLineCap(Cairo.LineCap.ROUND);
+    cr.newPath();
+    path();
+    cr.setSourceRGB(...colour);
+    cr.setLineWidth(width);
+    cr.stroke();
+};
+
+// A fish with its nose at the origin, swimming up; about 26 px long. `wag` -1..1 swings its tail.
+function fish(cr, colours, wag = 0, eye = 1) {
+    const x = 5 * wag;
+    solid(cr, colours, () => {
+        cr.moveTo(0, 0);
+        cr.curveTo(7, 4, 7, 13, 1.6 + x * 0.3, 18);
+        cr.curveTo(3 + x, 20, 6 + x, 23, 7 + x, 27);
+        cr.curveTo(3 + x, 25, -3 + x, 25, -7 + x, 27);
+        cr.curveTo(-6 + x, 23, -3 + x, 20, -1.6 + x * 0.3, 18);
+        cr.curveTo(-7, 13, -7, 4, 0, 0);
+        cr.closePath();
+    });
+    // Gills, and an eye on either side as you look down on it.
+    thin(cr, colours.pad, 1.3, () => {
+        cr.moveTo(-4, 9.4);
+        cr.curveTo(-2, 11, 2, 11, 4, 9.4);
+    });
+    if (eye) {
+        for (const s of [-1, 1]) {
+            cr.newPath();
+            cr.arc(2.7 * s, 5.8, 1.2, 0, TAU);
+            cr.setSourceRGB(...colours.edge);
+            cr.fill();
+        }
+    }
+}
+
+const FISH = {
+    // Two of them swimming apart.
+    resize(cr, colours, {angle, press}) {
+        cr.rotate(angle + Math.PI / 2);
+        const reach = 27 + 3 * press;
+        for (const turn of [0, Math.PI])
+            put(cr, 0, 0, turn, 1, () => put(cr, 0, -reach, 0, 0.86, () => fish(cr, colours)));
+    },
+    link(cr, colours, {press}) {
+        cr.rotate(-0.45);
+        put(cr, 0, 0, 0, 1.06 - 0.1 * press, () => fish(cr, colours, press));
+    },
+    // The bones that are left: thin enough to read between them.
+    text(cr, colours, {press}) {
+        const h = 12 + press;
+        line(cr, colours, 1.8, () => {
+            cr.moveTo(0, -h);
+            cr.lineTo(0, h);
+            for (const y of [-h, h]) {
+                cr.moveTo(-4, y + Math.sign(y) * 2.5);
+                cr.lineTo(0, y);
+                cr.lineTo(4, y + Math.sign(y) * 2.5);
+            }
+        });
+    },
+    // Round and round after its own tail.
+    busy(cr, colours, {t, arrow, dot}) {
+        if (arrow)
+            dot();
+        cr.rotate(t * 4);
+        for (const turn of [0, Math.PI])
+            put(cr, 0, 0, turn, 1, () => put(cr, arrow ? 21 : 17, -8, 0.42, 0.72, () => fish(cr, colours, Math.sin(t * 14))));
+    },
+    // Held by the tail, it flaps.
+    grab(cr, colours, {press, closed}) {
+        put(cr, 0, closed ? -15 : -13, closed ? 0.25 : 0, 1.05, () => fish(cr, colours, closed ? 1 : press));
+    },
+};
+
+// A ball of yarn of radius r at the origin, wound a little further by `turn`.
+function ball(cr, colours, r, turn = 0) {
+    solid(cr, colours, () => cr.arc(0, 0, r, 0, TAU));
+    cr.save();
+    cr.rotate(turn);
+    thin(cr, colours.pad, r * 0.15, () => {
+        for (const [a, bow] of [[0.5, 0.3], [0.5, -0.12], [0.5, -0.52], [2.2, 0.45], [2.2, 0.82]]) {
+            const x = Math.cos(a), y = Math.sin(a), half = 0.82 * Math.sqrt(1 - bow * bow);
+            const at = (along, out) => [r * (along * x - out * y), r * (along * y + out * x)];
+            cr.moveTo(...at(-half, bow));
+            cr.curveTo(...at(-half * 0.4, bow + 0.2), ...at(half * 0.4, bow + 0.2), ...at(half, bow));
+        }
+    });
+    cr.restore();
+}
+
+const YARN = {
+    // The thread between two balls, wound off as you pull.
+    resize(cr, colours, {angle, press}) {
+        cr.rotate(angle);
+        const reach = 18 + 4 * press;
+        line(cr, colours, 2.4, () => {
+            cr.moveTo(-reach, 0);
+            cr.curveTo(-reach * 0.4, -7 + 7 * press, reach * 0.4, 7 - 7 * press, reach, 0);
+        });
+        for (const s of [-1, 1])
+            put(cr, s * reach, 0, 0, 1, () => ball(cr, colours, 7.4, s * press));
+    },
+    // The end of the thread points; the ball hangs on it.
+    link(cr, colours, {press}) {
+        line(cr, colours, 3 - 0.4 * press, () => {
+            cr.moveTo(0, 0);
+            cr.curveTo(-5, 7, 9, 5, 7, 13);
+        });
+        put(cr, 9, 20, 0, 1 - 0.08 * press, () => ball(cr, colours, 9, press));
+    },
+    text(cr, colours, {press}) {
+        const h = 12 + press;
+        line(cr, colours, 1.8, () => {
+            cr.moveTo(0, -h);
+            cr.lineTo(0, h - 3);
+        });
+        put(cr, 0, h + 1, 0, 1, () => ball(cr, colours, 4.6));
+    },
+    busy(cr, colours, {t, arrow, dot}) {
+        if (arrow)
+            dot();
+        const r = arrow ? 18 : 9, a = t * 4.5;
+        if (arrow) {
+            line(cr, colours, 2.2, () => cr.arc(0, 0, r, a - 2.6, a));
+            put(cr, r * Math.cos(a), r * Math.sin(a), 0, 1, () => ball(cr, colours, 6.6, t * 9));
+            return;
+        }
+        line(cr, colours, 2.2, () => {
+            cr.moveTo(0, r);
+            cr.curveTo(6, r + 5 + 2 * Math.sin(t * 9), 11, r - 3, 17, r + 3);
+        });
+        ball(cr, colours, r + 1, t * 5);
+    },
+    // Squeezed when it is held.
+    grab(cr, colours, {press, closed}) {
+        const flat = closed ? 1 : 0.5 * press;
+        cr.scale(1 + 0.12 * flat, 1 - 0.14 * flat);
+        ball(cr, colours, 11, 0.4 * flat);
+    },
+};
+
+// A feather with the point of its quill at the origin, standing on it; about 34 px long.
+function feather(cr, colours, sway = 0) {
+    const x = 5 * sway;
+    line(cr, colours, 1.6, () => {
+        cr.moveTo(0, 0);
+        cr.lineTo(0.4, 11);
+    });
+    solid(cr, colours, () => {
+        cr.moveTo(0, 8);
+        cr.curveTo(8, 11, 9 + x, 21, 3 + x, 34);
+        cr.curveTo(-3 + x, 31, -5 + x * 0.6, 27, -5 + x * 0.6, 24);
+        cr.lineTo(-3 + x * 0.5, 23);
+        cr.lineTo(-6 + x * 0.4, 20);
+        cr.curveTo(-6, 15, -4, 10, 0, 8);
+        cr.closePath();
+    });
+    thin(cr, colours.pad, 1.2, () => {
+        cr.moveTo(0, 8);
+        cr.curveTo(1, 17, 1.5 + x * 0.6, 23, 2 + x * 0.9, 29);
+    });
+}
+
+const FEATHER = {
+    resize(cr, colours, {angle, press}) {
+        cr.rotate(angle + Math.PI / 2);
+        for (const turn of [0, Math.PI])
+            put(cr, 0, 0, turn, 1, () => put(cr, 0, 1 - 2 * press, 0, 0.78, () => feather(cr, colours, 0)));
+    },
+    // The quill points, as it would to write.
+    link(cr, colours, {press}) {
+        cr.rotate(-0.55);
+        put(cr, 0, 0, 0, 1 - 0.06 * press, () => feather(cr, colours, 0.6 * press));
+    },
+    text(cr, colours, {press}) {
+        const h = 11 + press;
+        line(cr, colours, 1.8, () => {
+            cr.moveTo(0, -h);
+            cr.lineTo(0, h);
+            // the barbs at either end
+            for (const s of [-1, 1]) {
+                for (const y of [h, h - 3.6]) {
+                    cr.moveTo(-3.6, s * (y + 2.4));
+                    cr.lineTo(0, s * y);
+                    cr.lineTo(3.6, s * (y + 2.4));
+                }
+            }
+        });
+    },
+    // Floats round in a circle.
+    busy(cr, colours, {t, arrow, dot}) {
+        if (arrow)
+            dot();
+        cr.rotate(t * 4);
+        const r = arrow ? 17 : 11;
+        put(cr, r, -11, 0.2 * Math.sin(t * 6), 0.76, () => feather(cr, colours, Math.sin(t * 6)));
+        put(cr, -r, 11, Math.PI + 0.2 * Math.sin(t * 6), 0.76, () => feather(cr, colours, Math.sin(t * 6)));
+    },
+    grab(cr, colours, {press, closed}) {
+        const bent = closed ? 1 : 0.4 * press;
+        for (const a of [-0.5, 0, 0.5])
+            put(cr, 0, 15 - 3 * bent, Math.PI + a * (1 - 0.6 * bent), 0.8, () => feather(cr, colours, a * bent));
+    },
+};
+
+const PAINT = {paws: PAWS, tail: TAIL, fish: FISH, yarn: YARN, feather: FEATHER, signs: SIGNS};
 
 /**
  * @param {Cairo.Context} cr - origin on the hotspot

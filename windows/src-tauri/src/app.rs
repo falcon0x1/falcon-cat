@@ -57,7 +57,7 @@ fn restore_cursors() {
 }
 
 // The settings panel, in the size panel.css is made for.
-const PANEL: LogicalSize<f64> = LogicalSize::new(376.0, 544.0);
+const PANEL: LogicalSize<f64> = LogicalSize::new(376.0, 592.0);
 const PANEL_GAP: f64 = 12.0;
 
 /// When it closed last: a click on the icon closes an open panel before the icon hears of it.

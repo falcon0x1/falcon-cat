@@ -46,3 +46,4 @@
 .falcon-cat-word { padding: 4px 9px; border-radius: 6px; border: 1px solid #7a85a6; }
 .falcon-cat-word:focus { border-color: #eff2fa; }
 .light .falcon-cat-word:focus { border-color: #1b2034; }
+.falcon-cat-above { padding: 4px 0 6px; }

@@ -671,6 +671,46 @@ export default class Driver extends Extension {
             ok(panel._card.has_style_class_name('light') === (Main.getStyleVariant() === 'light'), 'follows light and dark');
         };
 
+        // The other animal: it flies, lands, strikes, and sits on things like the cat does.
+        scenarios.falcon = async () => {
+            settings.set_string('coat', 'horus');
+            await move(300, 500, 200);
+            await sleep(900);
+            const flight = move(1300, 420, 700);
+            await sleep(420);
+            ok(pose().fly > 0.9, `flies after the pointer (${pose().fly.toFixed(2)})`);
+            await shot('f-fly');
+            await flight;
+            for (const i of [1, 2, 3, 4]) {
+                await sleep(90);
+                await shot(`f-land${i}`);
+            }
+            await sleep(700);
+            ok(pose().fly === 0, '  and lands');
+            press(Clutter.BUTTON_PRIMARY, true);
+            await sleep(130);
+            await shot('f-strike1');
+            await sleep(200);
+            ok(pose().swat === 0.4, '  strikes, and holds what it has');
+            await shot('f-strike2');
+            press(Clutter.BUTTON_PRIMARY, false);
+            await sleep(500);
+            overlay()._brain.meow(); // a real click would open the menu of the desktop
+            await sleep(160);
+            await shot('f-cry');
+            await sleep(1200);
+            for (const coat of ['sahara', 'blizzard']) {
+                settings.set_string('coat', coat);
+                await sleep(200);
+                await shot(`f-${coat}`);
+            }
+            await openPanel();
+            await seated();
+            await sleep(700);
+            await shot('f-panel');
+            ok(Math.abs(overlay()._brain.y - cardTop()) < 3, '  sits on the panel');
+        };
+
         // What the panel costs the desktop while it is open.
         scenarios.panelspeed = async () => {
             St.Settings.get().uninhibit_animations(); // the shell holds them back without a graphics card
@@ -691,7 +731,15 @@ export default class Driver extends Extension {
             await sleep(4000);
             const secs = (now() - t0) / 1e6;
             global.stage.disconnect(id);
-            ok(spent / 1e6 / secs < 0.36, `the pictures take ${(spent / 1e4 / secs).toFixed(0)} % of the time, ${(spent / 1000 / frames).toFixed(1)} ms per frame; ${(count / secs / sketches.length).toFixed(0)} a second each`);
+            const cost = {spent, count};
+            const looks = () => panel._portraits.map(p => p._yaw);
+            await move(200, 700, 300);
+            await sleep(900);
+            const left = looks();
+            await move(1590, 700, 300);
+            await sleep(900);
+            ok(looks().every((v, i) => Math.abs(v - left[i]) > 0.2), 'all the heads follow the pointer');
+            ok(cost.spent / 1e6 / secs < 0.36, `the pictures take ${(cost.spent / 1e4 / secs).toFixed(0)} % of the time, ${(cost.spent / 1000 / frames).toFixed(1)} ms per frame; ${(cost.count / secs / sketches.length).toFixed(0)} a second each`);
         };
 
         scenarios.gaits = async () => {

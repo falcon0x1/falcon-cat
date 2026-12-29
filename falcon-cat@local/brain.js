@@ -54,6 +54,9 @@ const GRAB_AFTER = 0.13, HAUL_U = 60, OVER_TIME = 0.34, OVER_AFTER_U = 26, HAUL_
 // Left alone, it may go and sit on top of the window you are using.
 const PERCH_AFTER = [4, 6], PERCH_ODDS = 0.65, PERCH_REACH_U = 1500, PERCH_SPEED_U = 330;
 
+// With wings it flies anywhere further than a few steps, and lands with them spread.
+const TAKE_OFF_U = 105, LAND_U = 26, FLAP_HZ = 3.1, WINGED_SOUNDS = {meow: 'screech', purr: 'trill', chirp: 'trill'};
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (lo, hi, v) => {
     const x = clamp((v - lo) / (hi - lo), 0, 1);
@@ -79,7 +82,8 @@ export class CatBrain {
      * @param {Function} [params.random] - replaceable for tests
      */
     constructor({size, onSound = () => {}, random = Math.random}) {
-        this._onSound = onSound;
+        this._onSound = name => onSound(this._winged ? WINGED_SOUNDS[name] ?? name : name);
+        this._winged = false;
         this._funny = true;
         this._lithe = false;
         this._climbs = true;
@@ -134,6 +138,8 @@ export class CatBrain {
         this._petLeft = this._happy = 0;
         this._hop = 0;
         this._aloft = 0;
+        this._fly = this._flap = this._glide = 0;
+        this._flying = false;
         this._soft = {lean: {at: 0, v: 0}, bend: {at: 0, v: 0}, squish: {at: 0, v: 0}, x: this.x, y: this.y, yaw: 0, vx: 0, vy: 0, flying: false};
         this._yawV = 0;
         this._sinceHop = HOP_COOLDOWN;
@@ -188,6 +194,18 @@ export class CatBrain {
      */
     setLithe(on) {
         this._lithe = on;
+    }
+
+    /**
+     * Has wings, and uses them: short ways it walks, the rest it flies.
+     *
+     * @param {boolean} on
+     */
+    setWinged(on) {
+        this._winged = on;
+        if (!on)
+            this._fly = this._glide = 0;
+        this._flying = on && this._flying;
     }
 
     /**
@@ -321,7 +339,7 @@ export class CatBrain {
             this._swat || this._roll || this._stretch || this._meow || this._spin || this._dizzy ||
             this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing ||
             this._reach > 0 && this._reach < 1 || this._jump || this._tired || this._puzzled || this._angry || this._word.age || this._wobble || this._pinned ||
-            this._tug || this._over || this._dangle > 0 && this._dangle < 1;
+            this._tug || this._over || this._fly || this._dangle > 0 && this._dangle < 1;
         const swaying = this._aloft || [this._soft.lean, this._soft.bend, this._soft.squish].some(o => Math.abs(o.at) + Math.abs(o.v) / 15 > 0.02);
         return busy || swaying ? Infinity : 30;
     }
@@ -415,7 +433,7 @@ export class CatBrain {
         }
         this._meow = 0.001;
         if (this._joking && !this._nap)
-            this._say(this._random() < 0.5 ? 'meow' : 'mrrp?');
+            this._say(this._winged ? 'kree!' : this._random() < 0.5 ? 'meow' : 'mrrp?');
         this._onSound('meow');
     }
 
@@ -467,7 +485,23 @@ export class CatBrain {
         this._play(dt);
         this._settle(dt);
         this._fidget(dt);
+        this._soar(dt);
         this._soften(dt);
+    }
+
+    // Up, along and down again. It beats its wings hardest to get away, and glides when it has speed.
+    _soar(dt) {
+        if (!this._winged)
+            return;
+        const k = this._k, goal = this._perch ?? this._errand, speedU = Math.hypot(this._vx, this._vy / GROUND) / k;
+        const left = goal ? Math.hypot(goal.x - this.x, goal.y - this.y) / k : Math.hypot(this._px - this.x, this._py - this.y) / k - STANDOFF_U.side;
+        const able = this._walking && !this._silly && !this._hauling && !this._prowl && this._nap < 0.5;
+        this._flying = able && (this._flying ? left > LAND_U || speedU > 320 : left > TAKE_OFF_U || speedU > 260);
+        this._fly = toward(this._fly, this._flying ? 1 : 0, dt * (this._flying ? 5.5 : 3.4));
+        const cruising = this._fly === 1 && speedU > 420 && Math.sin(this._t * 2.3) > 0;
+        this._glide = ease(this._glide, cruising ? 1 : 0, 7, dt);
+        this._flap += FLAP_HZ * (1 + 0.45 * (1 - this._fly)) * (1 - 0.6 * this._glide) * dt;
+        this._flap -= Math.floor(this._flap);
     }
 
     // Flesh is slower than bones: it comes after when the cat sets off, turns or stops, and swings out.
@@ -479,7 +513,7 @@ export class CatBrain {
             this._aloft -= fall;
             this.y += fall * k;
         }
-        if (this._lithe) {
+        if (this._lithe || this._winged) {
             // A warp is not a push.
             const most = 900, vx = clamp((this.x - s.x) / dt / k, -most, most), vy = clamp((this.y - s.y) / dt / k / GROUND, -most, most);
             const push = (vx - s.vx) * Math.cos(this._yaw) + (vy - s.vy) * Math.sin(this._yaw);
@@ -786,7 +820,7 @@ export class CatBrain {
             vy = ey / left * v;
         }
         // Speeds up like an animal but brakes at once, or it would overrun the dot.
-        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe ? 7.5 : 12 : this._lithe ? 26 : 50;
+        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe || this._winged ? 7.5 : 12 : this._lithe ? 26 : 50;
         this._vx = ease(this._vx, vx, grip, dt);
         this._vy = ease(this._vy, vy, grip, dt);
         this.x += this._vx * dt;
@@ -802,8 +836,8 @@ export class CatBrain {
         // The last stretch of a gallop is a leap.
         this._sinceHop += dt;
         if (!this._hop && !this._skid && this._walking && this._rush > 0.6 && !this._errand && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
-            // Every other time it brakes instead, a little too late.
-            if (this._skidNext)
+            // Every other time it brakes instead, a little too late. Wings always brake.
+            if (this._skidNext || this._winged)
                 this._skid = this._dust = 0.001;
             else
                 this._hop = 0.001;
@@ -942,7 +976,7 @@ export class CatBrain {
         if (this._swat && this._nap < 0.4) {
             const before = this._swat;
             this._swat = advance(this._swat, this._slamming ? SLAM_TIME : this._frenzy ? FRENZY_SWAT_TIME
-                : this._slamNext ? SWAT_TIME / 2.2 : this._lithe ? BIG_SWAT_TIME : SWAT_TIME);
+                : this._slamNext ? SWAT_TIME / 2.2 : this._lithe || this._winged ? BIG_SWAT_TIME : SWAT_TIME);
             // Its whole weight comes down with the paw.
             if (this._lithe && before <= SWAT_HIT && this._swat > SWAT_HIT && !this._patting)
                 this._soft.squish.v += 2;
@@ -1215,6 +1249,9 @@ export class CatBrain {
             bend: clamp(this._soft.bend.at, -1, 1),
             squish: clamp(this._soft.squish.at, -0.25, 0.25),
             aloft: this._aloft,
+            fly: this._fly,
+            flap: this._flap,
+            glide: this._glide,
         };
     }
 

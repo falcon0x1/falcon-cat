@@ -1,6 +1,6 @@
 // The cat with everything that floats round it. Shared by GNOME and Windows.
+import {drawAnimal} from './animals.js';
 import {drawDust, drawHearts, drawStars, drawSweat, drawWord, drawZs} from './effects.js';
-import {drawCat} from './rig.js';
 
 /** How far below the ground outside the cat is drawn, in cat units. */
 const boxDepth = boxed => 28 * boxed - 22;
@@ -24,10 +24,10 @@ export function paintScene(cr, brain, coat) {
         cr.closePath();
         cr.clip();
         cr.translate(0, boxDepth(brain.boxed));
-        drawCat(cr, pose, coat);
+        drawAnimal(cr, pose, coat);
         cr.restore();
     } else {
-        drawCat(cr, pose, coat);
+        drawAnimal(cr, pose, coat);
     }
     // Signs float over its head, whichever way it faces.
     const above = (forward, up, draw) => {

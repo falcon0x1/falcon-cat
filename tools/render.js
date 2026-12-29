@@ -7,20 +7,21 @@ import System from 'system';
 
 const [rigPath, out] = System.programArgs;
 const uri = p => Gio.File.new_for_commandline_arg(p).get_uri();
-const {drawCat, EXTENT} = await import(uri(rigPath));
+const {EXTENT} = await import(uri(rigPath));
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const {drawProp} = await import(uri(`${here}/../falcon-cat@local/props.js`));
+const {drawAnimal} = await import(uri(`${here}/../falcon-cat@local/animals.js`));
 const {paintScene} = await import(uri(`${here}/../falcon-cat@local/scene.js`));
 const {COATS, coatById} = await import(uri(`${here}/../falcon-cat@local/coats.js`));
 GLib.mkdir_with_parents(out, 0o755);
 
 const REST = {yaw: 0.35, t: 0.6, stride: 0, moving: 0, run: 0, sit: 0, loaf: 0, nap: 0, swat: 0, swatSide: 1, roll: 0,
-    stretch: 0, reach: 0, sneak: 0, prance: 0, weary: 0, trot: 0, bound: 0, wild: 0, skid: 0, both: 0, tug: 0, dangle: 0, miss: 0, jump: 0, angry: 0, tilt: 0, hop: 0, crouch: 0, groom: 0, happy: 0, dizzy: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0};
+    stretch: 0, reach: 0, sneak: 0, prance: 0, weary: 0, trot: 0, bound: 0, wild: 0, skid: 0, both: 0, tug: 0, dangle: 0, miss: 0, jump: 0, angry: 0, tilt: 0, hop: 0, crouch: 0, groom: 0, happy: 0, dizzy: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0, fly: 0, flap: 0, glide: 0};
 const P = o => ({...REST, ...o});
 const seq = (n, f) => Array.from({length: n}, (_, i) => f(i / n, i));
 const midnight = coatById('midnight'), T = Math.PI * 2;
 
-function sheet(name, rows, cell, scale, bgs, drawing = (cr, c) => drawCat(cr, c.pose, c.coat ?? midnight)) {
+function sheet(name, rows, cell, scale, bgs, drawing = (cr, c) => drawAnimal(cr, c.pose, c.coat ?? midnight)) {
     const cols = Math.max(...rows.map(r => r.length));
     const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cell, rows.length * cell);
     const cr = new Cairo.Context(s);
@@ -133,27 +134,35 @@ const strips = {
     headYaw: seq(40, a => P({headYaw: a * 2 - 1})), time: seq(60, a => P({t: a * 4})),
     extremes: [0, .8, 1.6, 2.4, 3.1, -2.3, -1.6, -.8].flatMap(yaw => [P({yaw, moving: 1, run: 1, stride: .1, tail: 1}), P({yaw, moving: 1, run: 1, stride: .6, tail: -1}), P({yaw, roll: .35}), P({yaw, roll: .6}), P({yaw, stretch: .5}), P({yaw, hop: .5}), P({yaw, jump: .5}), P({yaw, skid: .4}), P({yaw, tug: 1}), P({yaw, tug: 1, hop: .5}), P({yaw, sit: 1, dangle: 1}), P({yaw, sit: 1, loaf: 1, dangle: 1}), P({yaw, moving: 1, run: 1, bound: 1, stride: .1}), P({yaw, moving: 1, run: 1, bound: 1, wild: 1, stride: .6}), P({yaw, moving: 1, prance: 1, stride: .2}), P({yaw, both: 1, swat: .2}), P({yaw, both: 1, swat: .4}), P({yaw, sit: 1, jump: .5}), P({yaw, crouch: 1, t: .1}), P({yaw, happy: 1, t: .2}), P({yaw, sit: 1, groom: .75}), P({yaw, swat: .2}), P({yaw, sit: 1, headPitch: -1, ears: 1}), P({yaw, sit: 1, loaf: 1, headPitch: 1}), P({yaw, sit: 1, tail: 1}), P({yaw, sit: 1, tail: -1})]),
 };
-// The sleek build goes through all of it as well.
-for (const [name, poses] of Object.entries(strips))
+// The sleek build and the falcon go through all of it as well.
+const horus = coatById('horus');
+for (const [name, poses] of Object.entries(strips)) {
     strips[`shadow_${name}`] = poses;
+    strips[`falcon_${name}`] = poses;
+}
+Object.assign(strips, {
+    falcon_flap: seq(60, a => P({yaw: .4, fly: 1, flap: a})), falcon_circle: seq(180, a => P({yaw: a * T, fly: 1, flap: .2})), falcon_away: seq(40, a => P({yaw: .4, fly: a, flap: a})),
+    falcon_brake: seq(60, a => P({yaw: 2.6, fly: 1 - a, skid: a, flap: a * 2 % 1})), falcon_glide: seq(40, a => P({yaw: 2.6, fly: 1, glide: a, flap: .3})),
+    falcon_flying: seq(16, i => i).flatMap(yaw => [P({yaw: yaw * T, fly: 1, flap: .25}), P({yaw: yaw * T, fly: 1, flap: .75}), P({yaw: yaw * T, fly: 1, glide: 1, bend: 1}), P({yaw: yaw * T, skid: .4, fly: .6, flap: .25})]),
+});
 const meta = {margin: M, cw, ch, extent: EXTENT, strips: {}};
 for (const [name, poses] of Object.entries(strips)) {
     const cols = 20, rows = Math.ceil(poses.length / cols);
     const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cw, rows * ch), cr = new Cairo.Context(s);
-    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawCat(cr, p, name.startsWith('shadow_') ? shadow : midnight); cr.restore(); });
+    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawAnimal(cr, p, name.startsWith('shadow_') ? shadow : name.startsWith('falcon_') ? horus : midnight); cr.restore(); });
     cr.$dispose(); s.flush(); s.writeToPNG(`${out}/strip-${name}.png`);
-    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid', 'haul'].includes(name.replace('shadow_', ''))};
+    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid', 'haul', 'flap', 'circle'].includes(name.replace(/^(shadow|falcon)_/, ''))};
 }
 
 // Timing at the real pixel size: 100 px tall cat at 1.25 scale.
 const px = 1.25, s = new Cairo.ImageSurface(Cairo.Format.ARGB32, 260, 260), times = [];
-const mix = [midnight, coatById('marmalade'), coatById('calico'), coatById('shadow')];
+const mix = [midnight, horus, coatById('marmalade'), coatById('calico'), coatById('shadow')];
 for (let i = 0; i < 900; i++) {
     const cr = new Cairo.Context(s);
     const t0 = GLib.get_monotonic_time();
     cr.save(); cr.setOperator(Cairo.Operator.CLEAR); cr.paint(); cr.restore();
     cr.translate(130, 190); cr.scale(px, px);
-    drawCat(cr, P({yaw: i * .05, moving: 1, stride: (i * .03) % 1, t: i / 60}), mix[i % 4]);
+    drawAnimal(cr, P({yaw: i * .05, moving: 1, stride: (i * .03) % 1, t: i / 60}), mix[i % 5]);
     cr.$dispose(); s.flush();
     if (i >= 100) times.push((GLib.get_monotonic_time() - t0) / 1000);
 }

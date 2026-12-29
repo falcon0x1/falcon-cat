@@ -1,20 +1,21 @@
 // The living pictures of the settings panel: the same on GNOME (panel.js) and on Windows.
-import {dress} from './coats.js';
+import {drawAnimal} from './animals.js';
+import {coatById, dress, flies} from './coats.js';
 import {dotStyle, drawDot} from './dot.js';
 import {drawZs} from './effects.js';
 import {drawPointer} from './pointers.js';
 import {drawProp} from './props.js';
-import {drawCat} from './rig.js';
 
 const REST = {
     yaw: 1.1, t: .6, stride: 0, moving: 0, run: 0, sit: 0, loaf: 0, nap: 0, swat: 0, swatSide: 1, roll: 0, stretch: 0, reach: 0,
     sneak: 0, prance: 0, weary: 0, trot: 0, bound: 0, wild: 0, skid: 0, both: 0, tug: 0, dangle: 0, miss: 0, jump: 0, angry: 0,
     tilt: 0, hop: 0, crouch: 0, groom: 0, happy: 0, dizzy: 0, mouth: 0, blink: 0, ears: 0, headYaw: 0, headPitch: 0, tail: 0,
+    fly: 0, flap: 0, glide: 0,
 };
 const cat = (cr, coat, pose, x = 0, y = 0) => {
     cr.save();
     cr.translate(x, y);
-    drawCat(cr, {...REST, ...pose}, coat);
+    drawAnimal(cr, {...REST, ...pose}, coat);
     cr.restore();
 };
 
@@ -42,7 +43,7 @@ const MOOD_SCENES = {
         const at = t % 2.3, paw = at < 1.3 ? at / .65 % 1 : 0;
         cat(cr, coat, {t, yaw: .75 + .12 * sin(t * 2), both: 1, swat: paw, swatSide: at < .65 ? 1 : -1, tail: sin(t * 5), hop: at > 1.5 && at < 2 ? (at - 1.5) * 2 : 0, blink: blink(t)});
     }, .43, 53, 51],
-    crazy: [(cr, coat, t) => cat(cr, coat, {t, yaw: .3 + .15 * sin(t * 1.7), moving: 1, run: 1, wild: 1, stride: t * 2.3 % 1, ears: -1}), .5, 53, 52],
+    crazy: [(cr, coat, t) => cat(cr, coat, {t, yaw: .3 + .15 * sin(t * 1.7), moving: 1, run: 1, wild: 1, stride: t * 2.3 % 1, ears: -1, fly: 1, flap: t * 3 % 1}), .5, 53, 52],
 };
 const prop = (cr, kind, more, coat = null, front = true) => {
     cr.save();
@@ -98,7 +99,11 @@ const STICKERS = {
         cr.curveTo(-101, -84, -92, -66, -76.3, -67.3);
         cr.closePath();
         cr.fill();
-        cat(cr, coat, {t, yaw: .15, moving: 1, run: 1, wild: 1, bound: 1, stride: (t * 2 + .1) % 1}, 14, 0);
+        if (flies(coat)) { // room for its wings
+            cr.translate(4, 4);
+            cr.scale(.74, .74);
+        }
+        cat(cr, coat, {t, yaw: .15, moving: 1, run: 1, wild: 1, bound: 1, stride: (t * 2 + .1) % 1, fly: 1, flap: t * 3 % 1}, 14, 0);
     }, .42, 54, 46],
 };
 
@@ -168,7 +173,8 @@ export class Portrait {
 
     paint(cr, {eyes, outline}) {
         cr.save();
-        cr.translate(20, 63 - 3 * this._ears);
+        // A falcon has its face lower down.
+        cr.translate(20, (flies(coatById(this._id)) ? 54 : 63) - 3 * this._ears);
         cr.scale(.52, .52);
         cat(cr, dress(this._id, eyes, outline), {yaw: 1.35, sit: 1, headYaw: this._yaw, headPitch: this._pitch, ears: this._ears, blink: this._shut});
         cr.restore();
@@ -179,7 +185,7 @@ export class Portrait {
 export const dotPicture = id => picture(24, 24, [(cr, coat) => drawDot(cr, dotStyle(id, coat), 0, 0), .8, 12, 12]);
 
 const ARROW = [[-6, -9], [-6, 8], [-2, 4.5], [1, 11], [4, 9.6], [1.2, 3.4], [6.5, 3]];
-const POINTER_PLACES = {paws: [1, 18, 10], tail: [.75, 13, 11], signs: [.7, 18, 19], system: [1, 18, 18]};
+const POINTER_PLACES = {paws: [1, 18, 10], tail: [.75, 13, 11], fish: [.92, 10, 6], yarn: [.84, 11, 6], feather: [.84, 8, 5], signs: [.7, 18, 19], system: [1, 18, 18]};
 
 /** @returns {Picture} what the dot turns into over a link, by its id in POINTERS */
 export const pointerPicture = id => picture(36, 36, [(cr, coat) => {

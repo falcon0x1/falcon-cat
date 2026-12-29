@@ -1,4 +1,4 @@
-// Which file to play for what the cat does. Shared by GNOME and Windows.
+// Which file to play for what the cat or the falcon does. Shared by GNOME and Windows.
 const FILES = {
     meow: ['meow', 'meow-2', 'meow-3'],
     chirp: ['chirp', 'chirp-2'],
@@ -7,6 +7,8 @@ const FILES = {
     squeak: ['squeak'],
     thump: ['thump'],
     crash: ['crash'],
+    screech: ['screech', 'screech-2'],
+    trill: ['trill'],
 };
 
 /**

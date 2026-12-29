@@ -90,6 +90,7 @@ footer { display: flex; align-items: center; justify-content: space-between; pad
 .row small { display: block; color: var(--soft); font-size: 12px; }
 .row + .row { border-top: 1px solid light-dark(#cfd6e6, #333b56); }
 .options { display: flex; gap: 6px; flex: none; }
+[data-row=pointer] { flex-wrap: wrap; row-gap: 6px; padding: 8px 0; } /* too many for one line */
 .option { padding: 4px 9px; border-radius: 6px; border: 1.5px solid var(--edge); }
 .option[aria-checked=true] { background: var(--eye); border-color: var(--eye); color: #17161c; font-weight: 600; }
 kbd { font: inherit; font-weight: 600; }

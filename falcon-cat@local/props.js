@@ -199,7 +199,7 @@ function drawBox(cr, {squash, paw, pawAngle, reach = 1, tilt = 0, flap = 0, lift
         const arm = () => lines(cr, [x, y], [x + ax * l * 0.6, y + ay * l * 0.6 - 7 * paw], [x + ax * l, y + ay * l]);
         cr.setLineCap(Cairo.LineCap.ROUND);
         cr.setLineJoin(Cairo.LineJoin.ROUND);
-        for (const [colour, width] of [...coat.edge ? [[coat.outline, 21]] : [], [coat.base, 13]]) {
+        for (const [colour, width] of [...coat.edge ? [[coat.outline, 21]] : [], [coat.build === 'falcon' ? coat.nose : coat.base, coat.build === 'falcon' ? 8 : 13]]) {
             arm();
             cr.setSourceRGB(...colour);
             cr.setLineWidth(width);

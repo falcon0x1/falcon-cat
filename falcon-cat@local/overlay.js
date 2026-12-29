@@ -11,7 +11,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {CatBrain} from './brain.js';
-import {dress} from './coats.js';
+import {dress, flies} from './coats.js';
 import {dotStyle, drawDot, drawNudge, isArrow} from './dot.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
 import {PROP_EXTENT, drawProp} from './props.js';
@@ -83,6 +83,7 @@ export class Overlay {
         this._brain.setClimbs(climbs);
         this._brain.setSurprises(surprises, spirit);
         this._brain.setLithe(this._coat.build === 'sleek');
+        this._brain.setWinged(flies(this._coat));
         this._brain.place(...global.get_pointer());
 
         this._cat = new Canvas((cr, w, h) => this._paintCat(cr, w, h));
@@ -160,6 +161,7 @@ export class Overlay {
     setCoat(id) {
         this._coat = dress(id, this._eyes, this._outline);
         this._brain.setLithe(this._coat.build === 'sleek');
+        this._brain.setWinged(flies(this._coat));
         this._cat.queue_repaint();
         this._dot.queue_repaint();
         this._wake();

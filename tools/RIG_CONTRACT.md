@@ -49,3 +49,9 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 ## Budget
 - drawCat <= 1.2 ms median in gjs at 160x160 px. It runs inside the compositor process every frame.
 - No text, no images, no temporary surfaces larger than needed. Dispose anything that needs it.
+
+## falcon.js
+Takes the same pose and answers it in its own way; animals.js picks the drawing by `coat.build`. Three more numbers are only for it:
+- fly 0..1: 0 on its feet, 1 in the air. flap 0..1 wraps: the beat of its wings. glide 0..1: holds them still.
+- skid is braking with everything spread, swat a leap with the claws first, held at 0.4 with its wings over what it has,
+  groom is preening. `lean` and `bend` also bank it in a turn.
