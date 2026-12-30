@@ -155,11 +155,11 @@ export class SettingsPanel {
                 cr.fillPreserve();
                 cr.clip();
                 portrait.paint(cr, this._looks);
-            }, 34);
+            }, 29);
             this._alive.push({sketch, look: (t, dt) => portrait.look(t, dt, this._pointerFrom(sketch))});
             return this._radio('coat', id, name, sketch, 'falcon-cat-round');
         });
-        this._cats = stack({}, ...Array.from({length: Math.ceil(cats.length / 8)}, (_, i) => line({}, ...cats.slice(i * 8, i * 8 + 8))));
+        this._cats = stack({}, ...Array.from({length: Math.ceil(cats.length / 9)}, (_, i) => line({}, ...cats.slice(i * 9, i * 9 + 9))));
 
         const [small, big] = ['small', 'big'].map(id => this._moving(SIZE_PICTURES[id]));
         small.y_align = big.y_align = Clutter.ActorAlign.END;

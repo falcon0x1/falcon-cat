@@ -54,7 +54,8 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 - ball 0..1: rolled up; over: how far round it has rolled, in radians, forwards is positive.
 - curl -1..1: bent into a ring after its tail, to its left or right.
 
-`coat.build` is plush, sleek, ink (Shadow: a big head, broad ears, stout legs, a true profile with one eye) or falcon.
+`coat.build` is plush, sleek, ink (Shadow: a big head, broad ears, stout legs, a true profile with one eye), pixel (pixel.js: Shadow's
+skeleton on a coarse grid; yaw, stride and time go in steps) or falcon.
 
 ## falcon.js
 Takes the same pose and answers it in its own way; animals.js picks the drawing by `coat.build`. Three more numbers are only for it:

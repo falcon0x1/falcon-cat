@@ -87,8 +87,8 @@ It does all the surprises as well.
 Click it and a panel opens, with everything to choose as living pictures. The cat comes and sits on top of it, so you
 see at once what you are choosing.
 
-- **Thirteen cats and three falcons**, looking out of round windows. Shadow is plain black, slim and tall-eared, with a white outline that **Light edge** switches off; Nile is
-  slim too, with spots.
+- **Fourteen cats and three falcons**, looking out of round windows. Shadow is plain black, slim and tall-eared, with a white outline that **Light edge** switches off; Nile is
+  slim too, with spots. Pixel is made of squares, wears a hat and sleeps on a book.
 - **Size**, and **Show the cat**: off means your normal pointer back and no cat.
 - **Mood**: *Calm* makes no jokes and no surprises, *Playful* has a surprise every few minutes, *Crazy* one every
   minute or so.
@@ -137,7 +137,7 @@ pointer comes back by itself.
 ## For tinkering
 
 - `falcon-cat@local/rig.js` draws the cat, `brain.js` decides what it does, `overlay.js` puts it on
-  screen, `extension.js` starts it all, `panel.js` is the settings panel and `pictures.js` what moves in it, `surprises.js`
+  screen, `extension.js` starts it all, `panel.js` is the settings panel and `pictures.js` what moves in it, `pixel.js` draws the cat made of squares, `surprises.js`
   has the little stories, `props.js` draws the mouse, the box and the rest, `coats.js` has the colours,
   `dot.js` is the dot, `pointers.js` the paws and tails, `shapes.js` recognises the pointer's shape,
   `effects.js` the hearts, stars, dust and Zs.

@@ -57,7 +57,7 @@ const STICKERS = {
         const at = t % 3.2, run = at < 1.9 ? 1 : 0;
         cr.translate(run ? 4 * sin(t * 4) : 4 * sin((t - at + 1.9) * 4), 0);
         prop(cr, 'mouse', {t, run});
-    }, 1.3, 60, 42],
+    }, 1.1, 58, 46],
     present: [(cr, coat, t) => {
         const at = t % 2.6, hop = abs(sin(PI * part(at, 0, .5))) * 13 + abs(sin(PI * part(at, .5, .8))) * 4;
         cr.save();
@@ -67,7 +67,7 @@ const STICKERS = {
         cr.translate(-14, 2 - hop);
         cr.rotate(.35 * sin(PI * 2 * part(at, 0, .8)));
         prop(cr, 'gift', {what: 'fish', held: 0, t});
-    }, 1.1, 48, 42],
+    }, .92, 48, 44],
     box: [(cr, coat, t) => {
         // Up, a look round, down again with a rattle.
         const at = t % 4.4, up = between(at, .5, .8, 3, 3.2) + .12 * swing(at - .8, 16, 5), jolt = swing(at - .55, 19, 4) + swing(at - 3.15, 19, 4);
@@ -86,7 +86,7 @@ const STICKERS = {
         const at = t % 2.8;
         cr.translate(0, -1);
         prop(cr, 'cup', {tilt: .42 * between(at, .2, .7, 1, 1.15) + .3 * swing(at - 1.15, 13, 3), broken: 0});
-    }, 1.25, 50, 42],
+    }, 1.15, 50, 44],
     tail: [(cr, coat, t) => {
         // Round and round, then out of breath.
         const at = t % 3.4, turn = soft(part(at, .3, 2.3)), busy = between(at, .3, .5, 2.1, 2.5);
@@ -174,7 +174,7 @@ export class Portrait {
     paint(cr, {eyes, outline}) {
         cr.save();
         // A falcon has its face lower down.
-        cr.translate(20, ({falcon: 54, ink: 57}[coatById(this._id).build] ?? 63) - 3 * this._ears);
+        cr.translate(20, ({falcon: 54, ink: 57, pixel: 54}[coatById(this._id).build] ?? 63) - 3 * this._ears);
         cr.scale(.52, .52);
         cat(cr, dress(this._id, eyes, outline), {yaw: 1.35, sit: 1, headYaw: this._yaw, headPitch: this._pitch, ears: this._ears, blink: this._shut});
         cr.restore();

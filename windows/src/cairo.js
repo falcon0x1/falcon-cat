@@ -66,6 +66,11 @@ export class Context {
         this._ctx.arc(x, y, r, a, b);
     }
 
+    rectangle(x, y, w, h) {
+        this._ctx.rect(x, y, w, h);
+        this._fresh = true;
+    }
+
     closePath() { this._ctx.closePath(); }
 
     setSourceRGB(r, g, b) { this.setSourceRGBA(r, g, b, 1); }

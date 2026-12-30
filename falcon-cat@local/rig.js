@@ -5,6 +5,7 @@
 // Nothing is ever stroked round the body: an outline is the same shape inflated and filled underneath,
 // which is exact for circles, cones and ellipsoids, and several times cheaper than a wide stroke.
 import Cairo from 'cairo';
+import {drawPixels, snap} from './pixel.js';
 
 export const EXTENT = {left: 104, right: 104, up: 158, down: 50};
 
@@ -373,6 +374,8 @@ const INK = {
     asleep: .75,                            // but it sleeps with its face to you
     ring: .62,                              // thick rings
 };
+// For the cat made of squares: the big head has to stay clear of the ground, and looks at you more.
+const PIXEL = {...INK, face: .75, asleep: .4};
 const blendPose = (a, b, k) => {
     if (k <= 0) return a;
     if (k >= 1) return b;
@@ -395,7 +398,9 @@ const SPOTS = [.1, .27, .44, .61, .78].flatMap((t, i) => [-2, -1, 0, 1, 2].map(n
 export function drawCat(cr_, pose, coat) {
     cr = cr_;
     const pal = palette(coat), {base, mark, belly, line, outline, pattern} = coat;
-    const B = coat.build === 'ink' ? INK : coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, HAUL, LOAF, PLAY, WRAP} = B.poses;
+    const squares = coat.build === 'pixel';
+    if (squares) pose = snap(pose);
+    const B = squares ? PIXEL : coat.build === 'ink' ? INK : coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, HAUL, LOAF, PLAY, WRAP} = B.poses;
     [CE, SE] = B.camera;
     const sit = smooth(0, 1, pose.sit), nap = smooth(0, 1, pose.nap), mv = clamp(pose.moving) * (1 - sit), run = smooth(0, 1, pose.run) * mv;
     const curl = nap * B.curl, loaf = smooth(0, 1, pose.loaf) * sit;
@@ -640,6 +645,25 @@ export function drawCat(cr_, pose, coat) {
         cr.restore();
     }
 
+    if (squares) {
+        const turn = ball > 0 ? (pose.over ?? 0) * (cy < 0 ? -1 : 1) : 0, c = cos(turn), s = sin(turn);
+        const to = (x, y) => [(x * c - (y + 25) * s) * (1 + .6 * squish), (x * s + (y + 25) * c - 25) * (1 - squish)];
+        const chain = (P, R) => P.map((p, i) => [...to(p[0], p[1]), R[i]]), leg = L => [...chain(L.P, L.R), [...to(L.paw[0], L.paw[1]), B.paw[1]]];
+        const up = L => L.over > 0 && L.raise > .2, middle = to(H[0], H[1]);
+        const wideAwake = 1 - clamp(pose.blink), shut = max(clamp(pose.blink), smooth(.35, .9, pose.nap), .92 * wash);
+        const tailR = TR.map(r => max(r, 5.4));
+        const [run0, run1] = runs.length ? runs[runs.length - 1] : [0, 0];
+        drawPixels(cr, {
+            body: chain(BP, BR.map(r => r * .92)), tail: chain(TP, tailR),
+            far: legs.filter(L => L.near < .5).map(leg), near: legs.filter(L => L.near >= .5 && !up(L)).map(leg), over: legs.filter(up).map(leg),
+            tailOver: run1 - run0 > 2.6 ? chain(TP, tailR).slice(Math.ceil(run0 + (run0 ? 0 : 2)), floor(run1) + 1) : [],
+            head: {x: middle[0], y: middle[1], roll: turn + clamp(HS[1] * (sin(hyaw) >= 0 ? -1 : 1) * abs(HS[0]) * .6, -.5, .5) + (down > .5 ? PI * bellyUp : 0), forward: cos(hyaw), side: abs(sin(hyaw)), facing: sin(hyaw)},
+            face: {blink: shut, happy: happy > .5, angry: angry > .5, wide: wideAwake > .5 && max(startled, wild) > .4, dizzy: dizzy > .5, mouth: max(clamp(pose.mouth), .5 * onBack), weary: weary > .5},
+            book: nap > .6 && !dangle && !aloft,
+        }, coat);
+        cr.restore();
+        return;
+    }
     if (ball > 0) { cr.translate(0, -25); cr.rotate((pose.over ?? 0) * (cy < 0 ? -1 : 1)); cr.translate(0, 25); }
     // it keeps its volume: flatter is wider
     if (squish) cr.scale(1 + .6 * squish, 1 - squish);

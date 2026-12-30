@@ -213,6 +213,25 @@ export default class Driver extends Extension {
             ok(ticks() > 2 && pose().swat > 0, `a click alone wakes it, without any movement (${ticks()} steps)`);
         };
 
+        // The cat made of squares has a drawing of its own: run, sit, ball, sleep.
+        scenarios.pixel = async () => {
+            settings.set_string('coat', 'pixel');
+            await move(300, 300, 200);
+            await move(1200, 600, 500);
+            ok(pose().moving > 0.5, 'runs after the pointer');
+            await shot('q-run');
+            await sleep(2500);
+            await shot('q-sit');
+            overlay()._brain.scroll(4);
+            await sleep(400);
+            ok(pose().ball > 0.9, '  rolls up');
+            await shot('q-ball');
+            for (let i = 0; i < 60 && pose().nap < 0.9; i++)
+                await sleep(500);
+            ok(pose().nap >= 0.9, '  and sleeps');
+            await shot('q-nap');
+        };
+
         scenarios.scroll = async () => {
             const wheel = global.stage.get_context().get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
             const roll = async (direction, times) => {
@@ -378,7 +397,7 @@ export default class Driver extends Extension {
             ok(overlay()._shapes.ready, 'has learnt the cursor theme');
             const hot = () => {
                 const s = tracker.get_sprite();
-                return `hot ${tracker.get_hot()} of ${s.get_width()}x${s.get_height()}`;
+                return `hot ${tracker.get_hot()} of ${s?.get_width()}x${s?.get_height()}`;
             };
             for (const [name, ex, ey, degrees] of [['right', fx + fw + 3, fy + fh / 2, 0], ['bottom', fx + fw / 2, fy + fh + 3, 90],
                 ['corner', fx + fw + 3, fy + fh + 3, 45], ['left', fx - 3, fy + fh / 2, 0]]) {
