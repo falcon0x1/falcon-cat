@@ -261,8 +261,13 @@ export default class Driver extends Extension {
             brain._still = 3;
             brain._nextGroom = 0;
             brain._toy = true;
-            await sleep(330);
-            ok(brain.nudge > 0 && !brain.burst, '  pats the dot');
+            let nudge = 0, burst = 0;
+            for (let i = 0; i < 40; i++) {
+                nudge = Math.max(nudge, brain.nudge);
+                burst = Math.max(burst, brain.burst);
+                await sleep(20);
+            }
+            ok(nudge > 0 && !burst, '  pats the dot');
             await shot('h-play');
             await sleep(2600);
             settings.set_int('size', 84);
