@@ -229,10 +229,10 @@ const bright = () => page.evaluate(() => {
         n += data[i + 3] > 200 && data[i] > 200 && data[i + 2] > 200;
     return n;
 });
-ok(await bright() < 5, `  Shadow has no outline (${await bright()} bright pixels)`);
-await choose('outline', 'on');
+ok(await bright() > 300, `  Shadow has a white outline (${await bright()} bright pixels)`);
+await choose('outline', 'off');
 await sleep(300);
-ok(await bright() > 300, `  unless you want one (${await bright()})`);
+ok(await bright() < 5, `  unless you want none (${await bright()})`);
 await choose('outline', 'match');
 await size(200);
 await sleep(300);

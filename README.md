@@ -86,7 +86,7 @@ It does all the surprises as well.
 Click it and a panel opens, with everything to choose as living pictures. The cat comes and sits on top of it, so you
 see at once what you are choosing.
 
-- **Thirteen cats and three falcons**, looking out of round windows. Shadow is plain black, slim and tall-eared; Nile is
+- **Thirteen cats and three falcons**, looking out of round windows. Shadow is plain black, slim and tall-eared, with a white outline that **Light edge** switches off; Nile is
   slim too, with spots.
 - **Size**, and **Show the cat**: off means your normal pointer back and no cat.
 - **Mood**: *Calm* makes no jokes and no surprises, *Playful* has a surprise every few minutes, *Crazy* one every

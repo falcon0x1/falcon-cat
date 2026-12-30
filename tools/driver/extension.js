@@ -249,9 +249,9 @@ export default class Driver extends Extension {
             ok(overlay()._coat.eyes === 'bright', '  and back');
             settings.set_string('coat', 'shadow');
             ok(overlay()._coat.eyes === 'rings', 'the shadow brings its own ring eyes');
-            ok(!overlay()._coat.edge, '  and has no outline');
-            settings.set_string('outline', 'on');
-            ok(overlay()._coat.edge, '  unless you want one');
+            ok(overlay()._coat.edge, '  and a white outline');
+            settings.set_string('outline', 'off');
+            ok(!overlay()._coat.edge, '  unless you want none');
             settings.set_string('outline', 'match');
             await move(420, 330, 300);
             await sleep(1500);

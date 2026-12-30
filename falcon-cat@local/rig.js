@@ -382,6 +382,11 @@ export function drawCat(cr_, pose, coat) {
     const lag = pose.lean ?? 0, bend = pose.bend ?? 0, squish = pose.squish ?? 0, aloft = pose.aloft ?? 0;
     const trail = f => sin(bend * .6) * min(0, f - 6) * (1 - down) * (1 - nap);
 
+    // After its own tail: the whole cat bends into a ring, and the tail comes round towards its nose.
+    const ringed = clamp(pose.curl ?? 0, -1, 1) * (1 - down) * (1 - nap) * (1 - sit), turnBy = ringed / 36;
+    const arc = abs(ringed) < .01 ? (f, s) => [f, s] : (f, s) => { const a = f * turnBy; return [sin(a) / turnBy - s * sin(a), (1 - cos(a)) / turnBy + s * cos(a)]; };
+    const placeOn = (f, s, u) => { const q = arc(f, s); return place(q[0], q[1], u); };
+
     // --- skeleton ---
     let K = blendPose(blendPose(STAND, RUN, run), blendPose(SIT, LOAF, loaf), sit);
     K = blendPose(blendPose(K, CROUCH, max(crouch, .8 * sneak)), LEAP, leap);
@@ -389,6 +394,8 @@ export function drawCat(cr_, pose, coat) {
     if (prance > 0) K = {...K, tail: blendPose({tail: K.tail}, FLAG, prance).tail};
     K = blendPose(blendPose(K, SKID, skid), HAUL, tug * (1 - .6 * leap));
     K = blendPose(blendPose(blendPose(K, NAP, nap), STRETCH, st), ROLL, down);
+
+    if (ringed) K = {...K, tail: blendPose({tail: K.tail}, {tail: CROUCH.tail.map(([f, s, u, r], i) => [f, s, u + [4, 10, 13, 14, 14][i], r])}, abs(ringed)).tail};
 
     const play = sit * (1 - loaf) * bump(0, .2, .75, 1, w);
     if (PLAY && play > 0) K = {...K, tail: blendPose({tail: K.tail}, PLAY, play).tail};
@@ -413,14 +420,14 @@ export function drawCat(cr_, pose, coat) {
         const e = (f + 8) / 30;
         return {f: f * longer + lean * clamp(e + .3) + lag * (u - 26) * .3, s: s + trail(f) + wag * clamp(.5 - e) + happy * 2.5 * sin(pose.t * 9) * (e - .1) + (4 * prance + 1.6 * weary) * sin(ph) * clamp(.4 - e), u: u + bob + pitch * e - 4.5 * reachOut * (1 - e * e), r: r * (1 - .05 * reachOut) * (1 + .012 * breath)};
     });
-    const BR = body.map(b => b.r), BP = body.map(b => place(b.f, b.s, b.u)), nb = BP.length - 1;
+    const BR = body.map(b => b.r), BP = body.map(b => placeOn(b.f, b.s, b.u)), nb = BP.length - 1;
 
     // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
-    const hw = yaw + pose.headYaw * .87 * (1 - nap) * (1 - down * .6);
+    const hw = yaw + (pose.headYaw * .87 + ringed * .5) * (1 - nap) * (1 - down * .6);
     const hyaw = hw + (B.face - .35 * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
     const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 - .22 * lag + .2 * st - .42 * hit + .2 * wind * lerp(1, blow, -.4) + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
     const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + (.1 * prance + .07 * weary) * sin(ph) + (wipe * .22 + pose.tilt * .4) * (pose.swatSide >= 0 ? 1 : -1);
-    const H = place(K.head[0] * longer + mv * run * 2 * cos(ph) + lean + lag * 17, K.head[1] + pose.headYaw * 3 - bend * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2 - 3 * abs(lag));
+    const H = placeOn(K.head[0] * longer + mv * run * 2 * cos(ph) + lean + lag * 17, K.head[1] + pose.headYaw * 3 - bend * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2 - 3 * abs(lag));
     const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
     const wdir = (f, s, u) => {        // head-local direction to screen
         const F = f * c1 - u * s1, V = f * s1 + u * c1, S = s * c2 - V * s2, U = s * s2 + V * c2, Y = F * s3 + S * c3;
@@ -491,8 +498,8 @@ export function drawCat(cr_, pose, coat) {
         const m = [lerp(h[0], a[0], .5) + (front ? -2 : lerp(0, 6, foldS)), lerp(h[1], a[1], .5) + (front ? 0 : 3 * foldS * s), lerp(h[2], a[2], .5) + (front ? -9 * raise : 3 * foldS)];
         const [g0, g1, r2] = front ? B.fore : B.hind, r0 = front ? g0 : lerp(g0, B.haunch[0], foldS), r1 = front ? g1 : lerp(g1, B.haunch[1], foldS);
         const pts = spline([[...h, r0], [...m, r1], [...a, r2]], 5);
-        L.P = pts.map(q => place(q[0], q[1], q[2])); L.R = pts.map(q => q[3]);
-        L.paw = place(p[0] + 3, p[1], p[2] + (B.paw[2] - .8) * (1 - 2 * kick));
+        L.P = pts.map(q => placeOn(q[0], q[1], q[2])); L.R = pts.map(q => q[3]);
+        L.paw = placeOn(p[0] + 3, p[1], p[2] + (B.paw[2] - .8) * (1 - 2 * kick));
         const tilt = -.5 * clamp(L.lift / 12) - 1.0 * kick + .9 * raise;
         L.pF = dir(cos(tilt), 0, sin(tilt)); L.pS = dir(0, 1, 0); L.pU = dir(-sin(tilt), 0, cos(tilt));
         L.E = [ell(L.paw, sc(L.pF, B.paw[0]), sc(L.pS, B.paw[1]), sc(L.pU, B.paw[2]))];
@@ -513,7 +520,7 @@ export function drawCat(cr_, pose, coat) {
         const e = (i / 4) ** 1.3 * (1 - .85 * nap) * (1 - .6 * sit);
         // it streams behind, every joint a little later than the one before
         return [f * lerp(longer, 1, i / 5) + lag * i * i * 1.5, s * near + trail(f) - bend * 26 * e + tw * 20 * e, u - abs(lag) * i * i * .7 + bob * (1 - i / 5) * (1 - sit) + (mv * run * 6 + 9 * flow) * sin(ph - i * .6) * i / 4, r];
-    }), NT), TR = TS.map((q, i) => q[3] * (1 + .6 * max(startled, .7 * wild) * smooth(0, 4, i)));   // a fright puffs the tail
+    }), NT).map(([f, s, u, r]) => [...arc(f, s), u, r]), TR = TS.map((q, i) => q[3] * (1 + .6 * max(startled, .7 * wild) * smooth(0, 4, i)));   // a fright puffs the tail
     // the tail stays on the ground while the body rolls, so it follows the roll only at its root
     const TP = TS.map((q, i) => {
         const A = place(q[0], q[1], q[2]), e = smooth(0, .5, i / NT) * down;

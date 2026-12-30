@@ -47,7 +47,9 @@ const NEW_GAIT_AFTER = 1.5, WEARY_FOR = 7, PROUD_FOR = 12, WILD_AFTER = 1.6, SKI
 const WALKS = ['plain', 'plain', 'prance', 'sneak'], RUNS = ['gallop', 'bound', 'gallop', 'wild'];
 
 // How the cat answers the pointer's shape. Crossing something quickly is not worth an answer.
-const MOOD_DELAY = 0.15, REACH_TIME = 4, REACH_POSE = 0.48, OFFER_TIME = 3, CHASE_DELAY = 0.5, CHASE_TIME = 6, CHASE_SPEED = 6.5;
+const MOOD_DELAY = 0.15, REACH_TIME = 4, REACH_POSE = 0.48, OFFER_TIME = 3, CHASE_DELAY = 0.5, CHASE_TIME = 9.3;
+// One go at its own tail: spots it, winds up, whirls after it, runs down, thinks again and tries the other way.
+const CHASE = {wind: 0.45, whirl: 2.1, end: 3.1, speed: 10.5};
 
 // Resizing a window with you: it grabs the dot and hauls, always from the side you are pulling to.
 const GRAB_AFTER = 0.13, HAUL_U = 60, OVER_TIME = 0.34, OVER_AFTER_U = 26, HAUL_WORDS = ['hnng', 'heave', 'hup'];
@@ -171,6 +173,8 @@ export class CatBrain {
         this._missAt = this._between(...MISS_EVERY);
         this._reach = 0;
         this._chasing = false;
+        this._chaseFor = this._chaseSpin = this._curl = this._windUp = 0;
+        this._chaseDir = 1;
         this._moodAge = 0;
         this._grabbed = this._hauling = false;
         this._tug = this._over = this._heldTime = this._drift = 0;
@@ -340,7 +344,7 @@ export class CatBrain {
             return 8;
         const busy = this._walking || this._moving > 0.01 || this._still < 0.4 ||
             this._swat || this._roll || this._stretch || this._meow || this._spin || this._dizzy ||
-            this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing ||
+            this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing || Math.abs(this._curl) > 0.02 ||
             this._reach > 0 && this._reach < 1 || this._jump || this._tired || this._puzzled || this._angry || this._word.age || this._wobble || this._pinned ||
             this._tug || this._over || this._fly || this._dangle > 0 && this._dangle < 1;
         const swaying = this._aloft || [this._soft.lean, this._soft.bend, this._soft.squish].some(o => Math.abs(o.at) + Math.abs(o.v) / 15 > 0.02);
@@ -861,7 +865,7 @@ export class CatBrain {
             this._sinceHop = 0;
         }
         // Circling and treading happily on the spot move the legs as well.
-        const [step, pep] = this._spin ? [1, 2.6] : this._petLeft ? [0.45, 1.4] : this._chasing ? [0.9, 2] : [0, 0];
+        const [step, pep] = this._spin ? [1, 2.6] : this._petLeft ? [0.45, 1.4] : this._chasing ? [0.15 + 0.85 * Math.abs(this._chaseSpin) / CHASE.speed, 2.9 * Math.abs(this._chaseSpin) / CHASE.speed] : [0, 0];
         this._moving = ease(this._moving, Math.max(step, smooth(6, 60, groundU)), 14, dt);
         // `rush` is how much of a hurry it is in, `run` how much of a run it looks like.
         this._rush = ease(this._rush, this._spin ? 0.5 : smooth(260, 620, groundU), 9, dt);
@@ -936,7 +940,31 @@ export class CatBrain {
         this._skid = this._silly ? 0 : this._skid && this._skid + dt / SKID_TIME < 1 ? this._skid + dt / SKID_TIME : 0;
     }
 
+    // Its tail is always just out of reach.
+    _chaseTail(dt) {
+        if (!this._chasing) {
+            this._chaseFor = this._chaseSpin = 0;
+            this._windUp = ease(this._windUp, 0, 10, dt);
+            this._curl = ease(this._curl, 0, 6, dt);
+            return;
+        }
+        if (!this._chaseFor && Math.abs(this._curl) < 0.1)
+            this._chaseDir = Math.cos(this._yaw) > 0 ? 1 : -1; // round by the front, where you see its face
+        this._chaseFor += dt;
+        if (this._chaseFor > CHASE.end) {
+            this._chaseFor -= CHASE.end;
+            this._chaseDir = -this._chaseDir;
+        }
+        const t = this._chaseFor, d = this._chaseDir, whirling = t > CHASE.wind && t < CHASE.whirl;
+        // It goes in bursts, with a snap at the tail in each.
+        const want = whirling ? d * CHASE.speed * (0.8 + 0.2 * Math.sin((t - CHASE.wind) * 11)) : t < CHASE.wind ? -0.9 * d : 0;
+        this._chaseSpin = ease(this._chaseSpin, want, whirling ? 5 : 4.5, dt);
+        this._windUp = ease(this._windUp, t < CHASE.wind ? 1 : 0, 9, dt);
+        this._curl = ease(this._curl, t < CHASE.whirl + 0.35 ? d : 0.35 * d, 7, dt);
+    }
+
     _turn(dt) {
+        this._chaseTail(dt);
         const speedU = Math.hypot(this._vx, this._vy / GROUND) / this._k;
         const {x: gx, y: gy} = this._gaze ?? this._watch ?? {x: this._px, y: this._py};
         const dx = gx - this.x, dy = (gy - this.y) / GROUND;
@@ -958,7 +986,7 @@ export class CatBrain {
         if (up && !this._gaze)
             want = Math.PI / 2 + (Math.cos(look) > 0 ? -0.7 : 0.7);
         if (this._chasing)
-            this._yaw = wrap(this._yaw + CHASE_SPEED * dt);
+            this._yaw = wrap(this._yaw + this._chaseSpin * dt);
         const off = wrap(want - this._yaw);
         const settled = this._sit > 0.5 && !this._walking && !this._gaze;
         const asleep = this._nap > 0.2 || this._silly || this._stretch || this._chasing || this._hauling;
@@ -992,7 +1020,7 @@ export class CatBrain {
         }
 
         const awake = 1 - this._nap, busy = this._groom || this._yawn || this._petLeft || this._roll;
-        const turn = this._spin || this._chasing ? 0.9
+        const turn = this._chasing ? this._curl : this._spin ? 0.9
             : this._shakeOff ? Math.sin(this._shakeOff * TAU * 3.5) * (1 - this._shakeOff)
             : busy ? 0
             : clamp(wrap(look - this._yaw) / 0.87 + this._glance, -1, 1) * awake;
@@ -1271,7 +1299,7 @@ export class CatBrain {
             hop: this._hop || this._over,
             tug: smooth(0, 1, this._tug),
             dangle: smooth(0, 1, this._dangle),
-            crouch: this._crouch,
+            crouch: Math.max(this._crouch, 0.8 * this._windUp),
             groom: this._groom,
             happy: this._happy,
             dizzy: this._dizzy,
@@ -1285,6 +1313,7 @@ export class CatBrain {
             tail: this._tail,
             lean: clamp(this._soft.lean.at, -1, 1),
             bend: clamp(this._soft.bend.at, -1, 1),
+            curl: this._curl,
             squish: clamp(this._soft.squish.at, -0.25, 0.25),
             aloft: this._aloft,
             fly: this._fly,
