@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Falcon Cat</title>
+<meta name="description" content="Your pointer becomes a dot, and a cat or a goat chases it. For Windows and GNOME.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Readex+Pro:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <a class="logo" href="#top">Falcon Cat</a>
+  <a href="#animals">Animals</a>
+  <a href="#questions">Questions</a>
+  <button id="mine" type="button" hidden>Normal pointer</button>
+  <a class="get" href="#download">Download</a>
+</nav>
+
+<main>
+<section class="scene sky" id="top">
+  <div class="stage">
+    <svg class="art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs><linearGradient id="dune" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f2b482"/><stop offset="1" stop-color="#d98256"/></linearGradient></defs>
+      <circle cx="1130" cy="235" r="92" fill="#fff3d6"/>
+      <g fill="#fff" opacity=".75"><path d="M90 250q10-40 62-34 22-46 74-28 44-14 58 26 52-4 50 36z"/><path d="M860 400q8-30 50-26 20-38 66-22 40-10 50 20 44-2 42 28z"/></g>
+      <path d="M0 720 190 560 330 690 520 500 760 720 930 590 1130 730 1290 610 1440 700V900H0z" fill="#e8b9a0"/>
+      <path d="M0 780Q240 660 520 770T1010 750t430 10v140H0z" fill="url(#dune)"/>
+      <path d="M0 780Q240 660 520 770 330 780 250 900H0z" fill="#c76f4a"/>
+      <path d="M0 850q340-90 720 0t720-20v70H0z" fill="#b9603f"/>
+    </svg>
+    <div class="hero">
+      <h1 aria-label="Falcon Cat"></h1>
+      <p class="lead">Your pointer becomes a dot. A small animal lives on your screen, and it wants that dot.</p>
+      <p class="buy"><a class="big" href="#download">Download it free</a> <span class="hint fine">It is chasing your mouse right now. Click, shake it, or scroll.</span><span class="hint coarse">Tap anywhere to call it, then scroll.</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="scene crag">
+  <div class="stage">
+    <svg class="art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M0 330 170 190 300 300 470 120 690 340 850 230 1040 360 1220 170 1440 330V900H0z" fill="#d4785a"/>
+      <path d="M470 120 690 340 560 420 500 300z M170 190 300 300 230 380z M1220 170 1440 330V420L1290 330z" fill="#b95c48"/>
+      <path d="M0 560 220 420 420 560 640 460 900 600 1130 470 1440 590V900H0z" fill="#a64b43"/>
+      <path d="M220 420 420 560 300 640z M1130 470 1440 590V680L1200 610z" fill="#86393d"/>
+    </svg>
+    <h2>It walks where you point.</h2>
+    <article class="rock"><h3>It lives, it doesn't loop</h3><p>It trots, gallops, trips over its feet and naps when you stop.</p></article>
+    <article class="rock"><h3>It feels every click</h3><p>Click and it swats. Hold and it hangs on. Shake the mouse and it gets dizzy.</p></article>
+    <article class="rock"><h3>Turn the wheel, it rolls</h3><p>Head over heels, forwards or backwards, whichever way you scroll.</p></article>
+    <article class="rock"><h3>It sits on your windows</h3><p>And it waits with a book and a coffee while something loads.</p></article>
+  </div>
+</section>
+
+<section class="scene roofs">
+  <div class="stage">
+    <div class="stars" aria-hidden="true"></div>
+    <svg class="art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path transform="translate(0 90)" d="M1180 130a70 70 0 1 0 62 100 56 56 0 1 1-62-100z" fill="#ffe9b8"/>
+      <g fill="#3b2f63"><path d="M0 640h1440v260H0z"/><path d="M0 900V560h90V500h70v60h80V440h110v130h100V900zM620 900V520h60v-50h90v50h60v380zM1000 900V480h120v60h90V430h100v110h130v360z"/>
+        <path d="M505 900V400l6-14v-60l-8-10h16v-26l9-30 9 30v26h16l-8 10v60l6 14v500zM880 900V560q0-84 70-100 70 16 70 100v340z"/><path d="M526 262v-26h4v26zM948 462v-40h4v40z"/></g>
+      <g fill="#ffc46b"><path d="M30 600h16v24H30zM180 480h16v24h-16zM280 500h16v24h-16zM700 560h16v24h-16zM1160 580h16v24h-16zM1240 470h16v24h-16zM1370 600h16v24h-16z"/></g>
+      <path d="M0 900V760h1440v140z" fill="#241b40"/>
+      <path d="M0 748h1440v22H0z" fill="#58457f"/>
+      <g fill="#241b40"><path d="M150 748V660h110v88z"/><ellipse cx="205" cy="660" rx="55" ry="14"/><path d="M1216 748v-70h8v70z"/></g>
+      <ellipse cx="1222" cy="662" rx="46" ry="34" transform="rotate(-32 1222 662)" fill="#8b78b5"/><path d="m1222 662 40-34" stroke="#241b40" stroke-width="5"/>
+      <g class="rope" fill="none" stroke="#58457f" stroke-width="4"><path d="M260 670Q620 790 1216 690"/></g>
+    </svg>
+    <div class="copy">
+      <h2>At night it has ideas of its own.</h2>
+      <p>Leave the mouse alone for a while and something happens. Or ask for it now.</p>
+      <div class="ask" id="ask"></div>
+    </div>
+  </div>
+</section>
+
+<section class="band animals" id="animals">
+  <h2>Pick the one that chases you.</h2>
+  <p>Fourteen cats and two goats, plus three young falcons that are still finding their feathers. Choose one and it takes over your pointer on this page.</p>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section class="band next">
+  <div>
+    <h2>Next, it starts looking after you.</h2>
+    <p>These are being made now. They are not in the download yet.</p>
+  </div>
+  <ul>
+    <li><b>Knows when you need a break</b>It learns the rhythm of your mouse, tells reading from being away, and comes to fetch you after a long stretch.</li>
+    <li><b>Feels the room</b>Sleepy late at night, dancing when music plays, worried when the battery runs low.</li>
+    <li><b>Dresses for the season</b>A lantern in Ramadan, new clothes for Eid, a scarf in winter.</li>
+    <li><b>A move of its own</b>One trick for each animal that no other one can do.</li>
+  </ul>
+</section>
+
+<section class="band download" id="download">
+  <h2>Take it home.</h2>
+  <div class="cards">
+    <article><h3>Windows</h3><p>Windows 10 and 11. Installs for you alone, no administrator needed.</p><a class="big" href="https://github.com/falcon0x1/falcon-cat/releases/latest">Download for Windows</a></article>
+    <article><h3>Linux</h3><p>GNOME 50, as a Shell extension. One command installs it.</p><a class="big" href="https://github.com/falcon0x1/falcon-cat#readme">Install on GNOME</a></article>
+    <article class="soon"><h3>Mac</h3><p>In the works. Nothing to download yet.</p><span class="big">Coming later</span></article>
+  </div>
+</section>
+
+<section class="band questions" id="questions">
+  <h2>Before you let it in</h2>
+  <details open><summary>What does it cost?</summary><p>Falcon Cat is free to download today.</p></details>
+  <details><summary>Will it slow my computer down?</summary><p>It draws only while something moves. Once it is fast asleep it does no work at all.</p></details>
+  <details><summary>Does it watch what I do?</summary><p>It needs to know where the pointer is and when you click. It keeps nothing and sends nothing anywhere.</p></details>
+  <details><summary>Windows says it doesn't know this app. Why?</summary><p>The installer isn't signed yet, so Windows shows a warning the first time. Choose “More info”, then “Run anyway”.</p></details>
+  <details><summary>Can I get my normal pointer back?</summary><p>Yes. Keep your own pointer and let the animal follow it, or press Ctrl+Alt+K on Windows to hide everything.</p></details>
+</section>
+</main>
+<section class="scene end"><div class="stage"><p class="word" role="img" aria-label="Falcon Cat"></p></div></section>
+<footer><span>Made by <a href="https://github.com/falcon0x1">falcon0x1</a>. All rights reserved.</span></footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>
