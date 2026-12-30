@@ -168,6 +168,11 @@ for (const {id} of SURPRISES) {
 for (const [name, hot, arrow] of [['Yaru arrow', [4, 4], true], ['Adwaita arrow', [3, 1], true], ['Yaru hand', [8, 5], false], ['Adwaita hand', [7, 5], false], ['text', [11, 12], false], ['corner resize', [10, 10], false], ['west resize', [6, 13], false], ['north resize', [13, 6], false]])
   ok(isArrow(...hot, 24, 24) === arrow, `${name} is ${arrow ? '' : 'not '}an arrow`);
 { const c = make(); let rolled = 0; c.run(6, t => { rolled = Math.max(rolled, c.b.pose.roll); return [800 + 400 * Math.sin(t * 2.5), 500 + 200 * Math.sin(t * 1.7)]; }); ok(rolled === 0, 'ordinary back-and-forth does not'); }
+{ const c = make(); c.b.setGiddy(false); c.run(.3); let spun = 0; c.run(2, t => { spun = Math.max(spun, c.b.pose.roll, c.b.pose.dizzy); return [800 + 90 * Math.sin(t * 26), 500]; }); ok(spun === 0, 'it can be told not to get dizzy'); }
+for (const way of [1, -1]) { const c = make(); c.run(1); let most = 0, ball = 0; const see = () => { ball = Math.max(ball, c.b.pose.ball); if (Math.abs(c.b.pose.over) > Math.abs(most)) most = c.b.pose.over; };
+  for (let i = 0; i < 8; i++) { c.b.scroll(way); c.run(.1, () => { see(); }); } c.run(1.5, () => { see(); });
+  ok(ball === 1 && Math.sign(most) === way && Math.abs(most) > 4, `rolls ${way > 0 ? 'forwards' : 'backwards'} with the wheel (${most.toFixed(1)} rad)`); ok(c.b.pose.ball === 0 && c.b.pose.over === 0, '  and ends on its feet'); }
+{ const c = make(); c.run(20); c.b.setRolls(false); c.b.scroll(3); c.run(.3); ok(c.b.pose.ball === 0 && c.b.pose.nap > .9, '  not if you switched that off'); }
 { const c = make(); c.b.setWinged(true); c.run(1); let up = 0, early = 0; c.run(1, t => { up = Math.max(up, c.b.pose.fly); return [800 + 900 * Math.min(1, t * 2), 500]; }); ok(up === 1, 'with wings it flies after the dot');
   let brake = 0; c.run(2, () => { brake = Math.max(brake, c.b.pose.skid); }); ok(c.b.pose.fly === 0 && gap(c) < 1.4 && c.b.pose.sit > 0, `  and lands beside it (${gap(c).toFixed(2)})`);
   c.run(1, t => { early = Math.max(early, c.b.pose.fly); return [1700 + 60 * t, 500]; }); ok(early === 0, '  but walks a few steps');

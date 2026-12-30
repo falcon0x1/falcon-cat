@@ -29,7 +29,7 @@ E
 }
 
 scenarios=("$@")
-[ $# -eq 0 ] && scenarios=(input idle wake lifecycle shapes play jokes gaits stories stories2 stories3 cup panel panel2 panelspeed falcon speed power)
+[ $# -eq 0 ] && scenarios=(input idle wake lifecycle shapes play jokes gaits stories stories2 stories3 cup panel panel2 panelspeed falcon scroll speed power)
 for s in "${scenarios[@]}"; do run "$s" & done
 wait
 

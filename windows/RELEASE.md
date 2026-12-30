@@ -4,11 +4,12 @@ Your mouse pointer becomes a dot, and a small cat, or a falcon, chases it around
 installer is not signed: choose **More info**, then **Run anyway**. Then start **Falcon Cat** from the Start menu.
 To update, choose **Quit** in the cat's menu first and install over the old version.
 
-**New in this version:** a falcon! Choose Horus, Sahara or Blizzard, and it flies after your pointer, spreads its wings
-to brake, and strikes with its claws when you click. It cries instead of meowing.
+**New in this version:** Shadow has a new shape, with a big head, broad ears and a white outline, and keeps right up with
+your pointer. All of them roll up and tumble along when you turn the mouse wheel, and chase their tails with more life while
+something loads. Resting, they use about half the power. Getting dizzy and rolling can be switched off under **More settings**.
 
-There are five new cats as well: Nile with spots, Nimbus in blue-grey, Domino in black and white, Ember and Cocoa. And the
-pointer can turn into fish, yarn or feathers over links, text and edges, under **More settings**.
+New if you come from 0.1.5: three falcons that fly after your pointer, five new cats, and pointers that turn into fish, yarn
+or feathers.
 
 The right mouse button still has a short menu. **Start with Windows** is under **More settings**.
 

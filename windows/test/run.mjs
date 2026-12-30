@@ -43,8 +43,10 @@ await context.exposeFunction('bridge', (name, payload) => { tell(name, payload).
 
 // The pretend Windows: a second monitor to the left puts the page's corner at -300, -60.
 await context.addInitScript(() => {
+    const {random} = Math;
+    Math.random = () => window.lucky ?? random(); // the cat takes this one when it is born
     const fake = window.fake = {
-        pointer: {x: 300, y: 390, primary: false, secondary: false, presses: 0, meows: 0, shape: 32512, screen: {x: -300, y: -60, width: 1500, height: 900}},
+        pointer: {x: 300, y: 390, primary: false, secondary: false, presses: 0, meows: 0, wheel: 0, shape: 32512, screen: {x: -300, y: -60, width: 1500, height: 900}},
         cursors: new Map(), sent: 0, restored: 0, asleep: false, reads: 0, quit: false, listeners: {}, menu: null, autostart: false,
         // As the Rust side does: any change ends the page's sleep.
         set(changes) {
@@ -275,7 +277,34 @@ ok(await panel.locator('#volume').isVisible(), 'the volume shows with the sounds
 await panelShot('p7-sounds');
 ok(/^meow(-\d)?\.wav$/.test(await page.evaluate(() => window.fake.played[0])), 'sounds');
 await panel.click('#sounds');
-const lucky = await page.evaluateHandle(() => { const {random} = Math; Math.random = () => 0.1; return random; });
+// The wheel rolls it up in a ball, which is lower than a cat.
+const top = () => page.evaluate(() => {
+    const c = document.getElementById('cat'), {data} = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 200)
+            return Math.floor(i / 4 / c.width) / c.height;
+    }
+    return 1;
+});
+const wheel = async () => {
+    for (let i = 0; i < 6; i++) {
+        await set({wheel: await page.evaluate(() => window.fake.pointer.wheel - 120)});
+        await sleep(80);
+    }
+};
+await set({x: 700, y: 500});
+await sleep(1800);
+const upright = await top();
+await wheel();
+const rolled = await top();
+ok(rolled > upright + 0.08, `the wheel rolls it up (${upright.toFixed(2)}, ${rolled.toFixed(2)})`);
+await shot('6-roll');
+await sleep(1800);
+await flip('rolls');
+await more(false);
+await wheel();
+ok(Math.abs(await top() - upright) < 0.08, `  unless that is switched off (${(await top()).toFixed(2)})`);
+await page.evaluate(() => { window.lucky = 0.1; });
 await set({x: 1000, y: 700, window: {x: 750, y: 390, width: 750, room: 300}});
 // Washing its face may come first, so it gets more than one rest.
 for (let i = 0; i < 240 && Math.abs((await cat()).y - 300) > 3; i++) {
@@ -288,7 +317,7 @@ await shot('7-perch');
 c = await cat();
 ok(Math.abs(c.y - 300) < 3 && c.x > 700 && c.x < 1200, `sits on the window (${Math.round(c.x)}, ${Math.round(c.y)})`);
 await set({window: null});
-await page.evaluate(random => { Math.random = random; }, lucky);
+await page.evaluate(() => { window.lucky = null; });
 await sleep(1200);
 ok((await cat()).y > 380, '  and comes back when it closes');
 

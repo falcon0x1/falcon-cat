@@ -174,7 +174,7 @@ export class Portrait {
     paint(cr, {eyes, outline}) {
         cr.save();
         // A falcon has its face lower down.
-        cr.translate(20, (flies(coatById(this._id)) ? 54 : 63) - 3 * this._ears);
+        cr.translate(20, ({falcon: 54, ink: 57}[coatById(this._id).build] ?? 63) - 3 * this._ears);
         cr.scale(.52, .52);
         cat(cr, dress(this._id, eyes, outline), {yaw: 1.35, sit: 1, headYaw: this._yaw, headPitch: this._pitch, ears: this._ears, blink: this._shut});
         cr.restore();

@@ -11,7 +11,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {CatBrain} from './brain.js';
-import {dress, flies} from './coats.js';
+import {dress, flies, lithe} from './coats.js';
 import {dotStyle, drawDot, drawNudge, isArrow} from './dot.js';
 import {POINTER_SIZE, canDraw, drawPointer, pointerById} from './pointers.js';
 import {PROP_EXTENT, drawProp} from './props.js';
@@ -50,6 +50,8 @@ export class Overlay {
      * @param {string} params.dot - an id from dot.js
      * @param {string} params.pointer - an id from pointers.js
      * @param {boolean} params.funny - jokes when you click
+     * @param {boolean} params.giddy - shaking the pointer makes it dizzy
+     * @param {boolean} params.rolls - scrolling rolls it over
      * @param {boolean} params.climbs - goes to sit on windows
      * @param {string[]} params.surprises - ids from surprises.js
      * @param {string} params.spirit - an id from surprises.js
@@ -57,7 +59,7 @@ export class Overlay {
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with a name from sounds.js
      */
-    constructor({coat, eyes, outline, dot, pointer, funny, climbs, surprises, spirit, size, keepPointer, onSound}) {
+    constructor({coat, eyes, outline, dot, pointer, funny, climbs, giddy, rolls, surprises, spirit, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
@@ -81,8 +83,10 @@ export class Overlay {
         this._brain = new CatBrain({size, onSound});
         this._brain.setFunny(funny);
         this._brain.setClimbs(climbs);
+        this._brain.setGiddy(giddy);
+        this._brain.setRolls(rolls);
         this._brain.setSurprises(surprises, spirit);
-        this._brain.setLithe(this._coat.build === 'sleek');
+        this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
         this._brain.place(...global.get_pointer());
 
@@ -125,6 +129,14 @@ export class Overlay {
             this._tracker.connect('cursor-changed', () => this._syncAppCursor()),
         ];
 
+        // The shell only sees the wheel over what is its own: the desktop, the top bar, the overview.
+        // Over an app's window it goes straight to the app, and no extension is told.
+        this._scrollId = global.stage.connect('captured-event', (_, event) => {
+            if (event.type() === Clutter.EventType.SCROLL && !this._hiders.size)
+                this._scroll(event);
+            return Clutter.EVENT_PROPAGATE;
+        });
+
         this._shapes = new ShapeLibrary();
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._themeId = this._interface.connect('changed::cursor-theme', () => this._learnShapes());
@@ -138,6 +150,7 @@ export class Overlay {
     destroy() {
         this._destroyed = true;
         this._stopClock();
+        global.stage.disconnect(this._scrollId);
         this._shapes.cancel();
         this._interface.disconnect(this._themeId);
         this._trackerIds.forEach(id => this._tracker.disconnect(id));
@@ -160,7 +173,7 @@ export class Overlay {
 
     setCoat(id) {
         this._coat = dress(id, this._eyes, this._outline);
-        this._brain.setLithe(this._coat.build === 'sleek');
+        this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
         this._cat.queue_repaint();
         this._dot.queue_repaint();
@@ -189,6 +202,26 @@ export class Overlay {
 
     setSurprises(ids, spirit) {
         this._brain.setSurprises(ids, spirit);
+    }
+
+    setGiddy(giddy) {
+        this._brain.setGiddy(giddy);
+    }
+
+    setRolls(rolls) {
+        this._brain.setRolls(rolls);
+    }
+
+    // A notch of a wheel comes twice, as a smooth step and as a plain one.
+    _scroll(event) {
+        const {UP, DOWN, SMOOTH} = Clutter.ScrollDirection, direction = event.get_scroll_direction();
+        if (direction === SMOOTH) {
+            this._smoothAt = event.get_time();
+            this._brain.scroll(Math.max(-3, Math.min(3, event.get_scroll_delta()[1])));
+        } else if ((direction === UP || direction === DOWN) && event.get_time() !== this._smoothAt) {
+            this._brain.scroll(direction === DOWN ? 1 : -1);
+        }
+        this._wake();
     }
 
     /** Play a surprise as soon as the pointer rests: a kind from surprises.js, or any. */

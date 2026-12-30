@@ -7,7 +7,7 @@ const {core: {invoke}, event: {listen, emit}, menu: {Menu}, tray: {TrayIcon}} = 
 
 const DEFAULTS = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
-    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, keepPointer: false, sounds: false, volume: 60, discreet: false,
+    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, keepPointer: false, sounds: false, volume: 60, discreet: false,
 };
 
 const load = () => {

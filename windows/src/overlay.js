@@ -2,7 +2,7 @@
 // that covers the whole desktop.
 import {Context} from './cairo.js';
 import {CatBrain} from './cat/brain.js';
-import {dress, flies} from './cat/coats.js';
+import {dress, flies, lithe} from './cat/coats.js';
 import {pointerById} from './cat/pointers.js';
 import {PROP_EXTENT, drawProp} from './cat/props.js';
 import {EXTENT} from './cat/rig.js';
@@ -25,7 +25,7 @@ export class Overlay {
         this._origin = [0, 0];
         this._pointer = new Pointer(system);
         this._press = 0;
-        this._presses = this._meows = null;
+        this._presses = this._meows = this._wheel = null;
         this._down = false;
         this._frame = this._timer = 0;
         this._lastStep = 0;
@@ -45,8 +45,10 @@ export class Overlay {
         this._coat = dress(settings.coat, settings.eyes, settings.outline);
         this._brain.setFunny(settings.funny);
         this._brain.setClimbs(settings.climbs);
+        this._brain.setGiddy(settings.giddy);
+        this._brain.setRolls(settings.rolls);
         this._brain.setSurprises(settings.surprises, settings.spirit);
-        this._brain.setLithe(this._coat.build === 'sleek');
+        this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
         this._brain.setSize(settings.size);
         this._resize();
@@ -178,7 +180,7 @@ export class Overlay {
             this._props.forEach(p => { p.style.visibility = 'hidden'; });
     }
 
-    _tick({x, y, primary, secondary, presses, meows, shape, window, screen}, now) {
+    _tick({x, y, primary, secondary, presses, meows, wheel, shape, window, screen}, now) {
         const dt = now - this._lastStep;
         this._lastStep = now;
         if (this._scale !== devicePixelRatio)
@@ -187,10 +189,17 @@ export class Overlay {
         if (this._presses === null) {
             this._brain.place(px, py);
             this._presses = presses;
+            this._wheel = wheel;
             this._meows = meows;
         }
         // Games and films hide the pointer, and the cat goes with it.
         this._show(shape !== 0);
+
+        // In 120ths of a notch, away from you is positive.
+        if (wheel !== this._wheel) {
+            this._brain.scroll((this._wheel - wheel) / 120);
+            this._wheel = wheel;
+        }
 
         // Counted by the system, so that a click between two frames is not lost.
         for (; this._presses < presses; this._presses++) {

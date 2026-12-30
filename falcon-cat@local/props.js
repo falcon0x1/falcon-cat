@@ -9,8 +9,9 @@ export const PROP_EXTENT = {left: 110, right: 110, up: 170, down: 100};
 const TAU = Math.PI * 2, {sin, cos, abs} = Math;
 const RIM = [1, 1, 1], LINE = [0.2, 0.17, 0.2];
 const hex = s => [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
-const GREY = hex('a9a7b4'), PINK = hex('f0a3b0'), RED = hex('dd4a4f'), FISH = hex('6fa8d6'), FIN = hex('4c86b8'), WOOL = hex('e2607c'),
-    SOCK = hex('f2efe8'), CARD = hex('d0a064'), CARD_DARK = hex('8a6338'), CARD_LIGHT = hex('e2b980'), CHINA = hex('fbf8f1'), BLUE = hex('3f7fc4'), COFFEE = hex('6b4128');
+const GREY = hex('b3b1c0'), GREY_DARK = hex('918fa2'), GREY_LIGHT = hex('dddbe6'), PINK = hex('f5a9b8'), PINK_LIGHT = hex('fbcdd6'), NOSE = hex('e8708a'), RED = hex('e4555c'), RED_DARK = hex('b93842'),
+    FISH = hex('74b4e4'), FISH_LIGHT = hex('d9effb'), FIN = hex('4a8ac4'), WOOL = hex('ec6f8c'), WOOL_DARK = hex('c4486a'), WOOL_LIGHT = hex('fba6ba'),
+    SOCK = hex('f2efe8'), CARD = hex('d0a064'), CARD_DARK = hex('8a6338'), CARD_LIGHT = hex('e2b980'), CHINA = hex('fbf8f1'), CHINA_DARK = hex('8a8684'), BLUE = hex('3f7fc4'), COFFEE = hex('6b4128');
 
 function oval(cr, x, y, rx, ry, turn = 0) {
     cr.save();
@@ -32,14 +33,14 @@ function area(cr, ...points) {
     cr.closePath();
 }
 
-// One light rim round all the parts, then each part with a thin line of its own.
+// One light rim round all the parts, then each part with a thin line of its own, darker than the part.
 function sticker(cr, parts) {
     cr.setLineJoin(Cairo.LineJoin.ROUND);
     cr.setLineCap(Cairo.LineCap.ROUND);
     for (const [path, , wire] of parts) {
         path();
         cr.setSourceRGB(...RIM);
-        cr.setLineWidth((wire ?? 1.4) + 4.4);
+        cr.setLineWidth((wire ?? 1.4) + 6);
         cr.stroke();
     }
     for (const [path, colour, wire] of parts) {
@@ -50,7 +51,7 @@ function sticker(cr, parts) {
         } else {
             cr.setSourceRGB(...colour);
             cr.fillPreserve();
-            cr.setSourceRGB(...LINE);
+            cr.setSourceRGB(...colour.map((c, i) => c * 0.5 + LINE[i] * 0.2));
             cr.setLineWidth(1.4);
         }
         cr.stroke();
@@ -63,95 +64,210 @@ function shadow(cr, rx, ry, dark = 0.2) {
     cr.fill();
 }
 
+// Soft light and shade on a part: whatever `paint` does stays inside `path`.
+function within(cr, path, paint) {
+    cr.save();
+    cr.newPath();
+    path();
+    cr.clip();
+    paint();
+    cr.restore();
+}
+
+function tint(cr, colour, alpha = 1) {
+    cr.setSourceRGBA(...colour, alpha);
+    cr.fill();
+}
+
+function pen(cr, colour, width, alpha = 1) {
+    cr.setSourceRGBA(...colour, alpha);
+    cr.setLineWidth(width);
+    cr.stroke();
+}
+
+// Big, dark and shiny, like the cats'.
+function eye(cr, x, y, r) {
+    oval(cr, x, y, r, r * 1.15);
+    tint(cr, LINE);
+    oval(cr, x + r * 0.3, y - r * 0.42, r * 0.4, r * 0.4);
+    tint(cr, RIM);
+    oval(cr, x - r * 0.35, y + r * 0.45, r * 0.2, r * 0.2);
+    tint(cr, RIM, 0.8);
+}
+
 function drawMouse(cr, {t, run, tongue, caught, dir}) {
-    const p = t * 26, bounce = run * 2.4 * abs(sin(p)), breathe = run ? 0 : 0.5 * sin(t * 9);
-    shadow(cr, 17, 4);
+    const p = t * 26, bounce = run * 2.4 * abs(sin(p)), breathe = run ? 0 : 0.6 * sin(t * 9);
+    shadow(cr, 18, 4);
     cr.scale(dir, 1);
     if (caught)
         cr.scale(1.25, 0.55);
     cr.translate(0, -bounce);
-    const leg = (x, o) => () => {
-        const a = run * sin(p + o);
-        lines(cr, [x, -4], [x + 5 * a, -0.5 - run * 2 * Math.max(0, cos(p + o))]);
-    };
+    // It runs on four pink feet that hardly touch the ground.
+    const foot = (x, o) => () => oval(cr, x + run * 5 * sin(p + o), -1.6 - run * 2.4 * Math.max(0, cos(p + o)), 3.6, 2, -run * 0.3 * cos(p + o));
     const wag = 4 * sin(t * (run ? 20 : 5));
+    // One drop: round behind, and running out into the nose.
+    const body = () => {
+        cr.moveTo(-17, -9);
+        cr.curveTo(-18, -23 - breathe, -5, -25 - breathe, 5, -21.5 - breathe);
+        cr.curveTo(13, -19, 19, -13, 22, -9.4);
+        cr.curveTo(23.2, -7.2, 21, -5.4, 18, -4.6);
+        cr.curveTo(10, -2, -2, -1.6, -8, -2);
+        cr.curveTo(-14, -2.4, -17, -4, -17, -9);
+        cr.closePath();
+    };
+    const flat = run * 0.25;
     sticker(cr, [
-        [() => { cr.moveTo(-15, -6); cr.curveTo(-23, -4, -26, -14 + wag, -36, -10 - wag); }, PINK, 2],
-        [leg(-8, 0), PINK, 2.6], [leg(8, 2), PINK, 2.6], [leg(-4, 3.1), PINK, 2.6], [leg(5, 5.1), PINK, 2.6],
-        [() => oval(cr, 5, -19 - breathe, 5.6, 6), GREY],
-        [() => {
-            cr.moveTo(-16, -7);
-            cr.curveTo(-16, -19 - breathe, -3, -21 - breathe, 7, -17 - breathe);
-            cr.curveTo(13, -15, 18, -11, 20, -8);
-            cr.curveTo(18, -4, 10, -2.4, 0, -2.4);
-            cr.curveTo(-10, -2.4, -16, -3, -16, -7);
-            cr.closePath();
-        }, GREY],
-        [() => oval(cr, 1, -20 - breathe, 6.4, 6.8), PINK],
-        ...tongue ? [[() => { cr.moveTo(14, -4.5); cr.curveTo(14, 2, 20, 3, 19.5, -5); cr.closePath(); }, RED]] : [],
+        [() => { cr.moveTo(-14, -6); cr.curveTo(-24, -2, -27, -16 + wag, -34, -13 - wag); cr.curveTo(-39, -11 - wag, -37, -6 - wag, -34, -7 - wag); }, PINK, 2.4],
+        [foot(-10, 0), PINK], [foot(9, 2), PINK],
+        [() => oval(cr, 8.5, -23 - breathe, 6, 6.8, 0.3 - flat), GREY_DARK],
+        [body, GREY],
+        [foot(-5, 3.1), PINK], [foot(5, 5.1), PINK],
+        ...tongue ? [[() => { cr.moveTo(14.5, -4.8); cr.curveTo(14, 2.6, 20.5, 3, 19.6, -4.8); cr.closePath(); }, RED]] : [],
+        [() => oval(cr, 0.5, -24 - breathe, 8, 8.8, -0.25 - flat), GREY],
     ]);
-    cr.setSourceRGB(...LINE);
-    oval(cr, 20, -8, 1.9, 1.7);
-    cr.fill();
-    cr.setLineWidth(1.6);
+    within(cr, body, () => {
+        oval(cr, 4, -1, 20, 6.5);
+        tint(cr, GREY_LIGHT, 0.85);
+        oval(cr, -8, -20 - breathe, 8, 3.4, -0.35);
+        tint(cr, RIM, 0.22);
+    });
+    oval(cr, 0.5, -24 - breathe, 7.3, 8.1, -0.25 - flat); // the near ear, clear of the shine on its back
+    tint(cr, GREY);
+    oval(cr, 1, -23.4 - breathe, 5.2, 6, -0.25 - flat);
+    tint(cr, PINK);
+    oval(cr, 1.6, -21.8 - breathe, 3.4, 4, -0.25 - flat);
+    tint(cr, PINK_LIGHT, 0.7);
+    oval(cr, 9, -8.4, 2.8, 1.8);
+    tint(cr, PINK, 0.65);
+    oval(cr, 22, -8.8, 2.4, 2.1);
+    tint(cr, NOSE);
+    oval(cr, 22.4, -9.6, 0.7, 0.5);
+    tint(cr, RIM, 0.8);
+    for (const y of [-1.6, 0.4, 2.4]) {
+        lines(cr, [17, -7.4 + y * 0.4], [25 - abs(y - 0.4), -6.6 + y * 1.9 + 0.5 * sin(t * 30) * (1 - run)]);
+        pen(cr, LINE, 0.8, 0.55);
+    }
     if (tongue || caught) {
-        lines(cr, [9.5, -13.5], [12.5, -11.5], [9.5, -9.8]); // eyes squeezed shut
-        cr.stroke();
+        lines(cr, [10, -15], [13.6, -12.8], [10, -11]); // eyes squeezed shut
+        pen(cr, LINE, 1.8);
     } else {
-        oval(cr, 11, -11.8, 1.9, 2.3);
-        cr.fill();
-        cr.setSourceRGB(...RIM);
-        oval(cr, 11.6, -12.6, 0.7, 0.7);
-        cr.fill();
+        eye(cr, 12.4, -13, 2.7);
     }
 }
 
 const PRESENTS = {
     fish(cr) {
+        const body = () => {
+            cr.moveTo(-14, -8);
+            cr.curveTo(-6, -22, 13, -21, 20, -9);
+            cr.curveTo(21, -7.6, 21, -6.6, 20, -5.4);
+            cr.curveTo(12, 5, -6, 5, -14, -8);
+            cr.closePath();
+        };
         sticker(cr, [
-            [() => area(cr, [-13, -7], [-25, -15], [-22, -7], [-25, 1]), FIN],
-            [() => { cr.moveTo(-15, -7); cr.curveTo(-6, -19, 11, -18, 19, -7); cr.curveTo(11, 3, -6, 4, -15, -7); cr.closePath(); }, FISH],
-            [() => { cr.moveTo(-2, -7); cr.curveTo(-6, -10, -8, -5, -4, -2); cr.closePath(); }, FIN],
+            [() => { cr.moveTo(-11, -8); cr.curveTo(-17, -10, -20, -20, -27, -17); cr.curveTo(-31, -15, -26, -10, -24, -8); cr.curveTo(-26, -5, -31, 0, -27, 2); cr.curveTo(-20, 4, -17, -5, -11, -8); cr.closePath(); }, FIN],
+            [() => { cr.moveTo(-5, -16); cr.curveTo(-4, -23, 4, -25, 7, -23); cr.curveTo(8, -21, 7, -18, 8, -16); cr.closePath(); }, FIN],
+            [body, FISH],
         ]);
-        cr.setSourceRGB(...RIM);
-        oval(cr, 11.5, -9, 3, 3);
-        cr.fill();
-        cr.setSourceRGB(...LINE);
-        oval(cr, 12, -9, 1.5, 1.6);
-        cr.fill();
+        within(cr, body, () => {
+            oval(cr, 5, 2.5, 19, 6.5);
+            tint(cr, FISH_LIGHT);
+            oval(cr, 2, -16.4, 9, 2.2, -0.05);
+            tint(cr, RIM, 0.35);
+            for (const [x, y] of [[-9.4, -8.4], [-4.4, -12], [-4.4, -4.8], [0, -8.4]]) {
+                cr.newSubPath();
+                cr.arc(x, y, 2.3, -1.1, 1.1);
+                pen(cr, FIN, 1.2, 0.75);
+            }
+        });
+        cr.moveTo(7.4, -14.6);
+        cr.curveTo(4.8, -11, 4.8, -6, 7.4, -2.6);
+        pen(cr, FIN, 1.3);
+        cr.moveTo(5.4, -6.4);
+        cr.curveTo(1, -7.4, -1.6, -3.4, 0.2, -1.4);
+        cr.curveTo(3, -1, 5, -3, 5.4, -6.4);
+        cr.closePath();
+        tint(cr, FIN);
+        oval(cr, 11.4, -4.6, 2.2, 1.4);
+        tint(cr, PINK, 0.8);
+        eye(cr, 13.4, -9.8, 2.8);
+        cr.moveTo(17, -4);
+        cr.curveTo(18, -3.2, 19.2, -3.6, 19.8, -4.6);
+        pen(cr, LINE, 1.2);
     },
     sock(cr) {
         const foot = () => {
-            cr.moveTo(-9, -29);
-            cr.lineTo(4, -29);
-            cr.lineTo(4, -14);
-            cr.curveTo(6, -10, 20, -12, 20, -5);
-            cr.curveTo(20, 1, 12, 1, 5, 1);
-            cr.curveTo(-7, 1, -10, -3, -9, -13);
+            cr.moveTo(-9.5, -28);
+            cr.lineTo(5, -28);
+            cr.curveTo(5, -21, 4.4, -16, 6, -13.6);
+            cr.curveTo(9, -10.6, 21.5, -12.6, 21.5, -5);
+            cr.curveTo(21.5, 1.4, 13, 1.4, 5, 1.4);
+            cr.curveTo(-7, 1.4, -11, -2.4, -10.4, -11);
             cr.closePath();
         };
-        sticker(cr, [[foot, SOCK], [() => area(cr, [-10, -31], [5, -31], [5, -26], [-10, -26]), RED],
-            [() => area(cr, [-9, -21], [4, -21], [4, -17.5], [-9, -17.5]), RED], [() => oval(cr, 15.5, -5, 4, 4.6), RED]]);
-        cr.setSourceRGB(...LINE); // of course there is a hole in it
-        oval(cr, -2, -7, 2, 2.4);
-        cr.fill();
+        const cuff = () => {
+            cr.moveTo(-10, -33);
+            cr.curveTo(-6, -34.4, 1.6, -34.4, 5.6, -33);
+            cr.curveTo(7.4, -31, 7.4, -28, 6, -26.4);
+            cr.curveTo(2, -25, -6.4, -25, -10.6, -26.4);
+            cr.curveTo(-12, -28, -12, -31, -10, -33);
+            cr.closePath();
+        };
+        sticker(cr, [[foot, SOCK]]);
+        within(cr, foot, () => {
+            for (const y of [-21.4, -15]) {
+                cr.moveTo(-14, y);
+                cr.curveTo(-7, y + 2, 2, y + 2, 9, y - 0.4);
+                pen(cr, RED, 3.2);
+            }
+            oval(cr, 21, -5, 7, 9);
+            tint(cr, RED);
+            oval(cr, -10, 0, 8, 7.4);
+            tint(cr, RED);
+            oval(cr, 6, 3, 17, 3.4);
+            tint(cr, LINE, 0.1);
+        });
+        sticker(cr, [[cuff, RED]]);
+        for (const x of [-7, -3.4, 0.2, 3.6]) {
+            lines(cr, [x, -31.6], [x, -27.6]);
+            pen(cr, RED_DARK, 1.1, 0.7);
+        }
+        oval(cr, 4.6, -5.6, 2.2, 2.6); // of course there is a hole in it
+        tint(cr, LINE, 0.85);
+        for (const a of [0.4, 1.7, 3, 4.3, 5.5]) {
+            lines(cr, [4.6 + 2.6 * cos(a), -5.6 + 3 * sin(a)], [4.6 + 4.2 * cos(a), -5.6 + 4.6 * sin(a)]);
+            pen(cr, WOOL_DARK, 1, 0.8);
+        }
     },
     yarn(cr, t) {
+        const ball = () => oval(cr, 0, -12.5, 14.5, 14.5);
         sticker(cr, [
-            [() => { cr.moveTo(9, -3); cr.curveTo(18, 3, 22, -5, 30, 0 + sin(t * 2)); }, WOOL, 2.4],
-            [() => oval(cr, 0, -11, 13, 13), WOOL],
+            [() => { cr.moveTo(8, -2); cr.curveTo(18, 4, 21, -6, 27, -3 + sin(t * 2)); cr.curveTo(33, 0 + sin(t * 2), 29, 4, 26, 1.4); }, WOOL, 2.6],
+            [ball, WOOL],
         ]);
-        cr.setSourceRGBA(...LINE, 0.55);
-        cr.setLineWidth(1.3);
-        for (const [a, b] of [[0.5, 5], [0.5, 9], [2.2, 4], [2.2, 8], [-0.9, 6]]) {
-            cr.save();
-            cr.translate(0, -11);
-            cr.rotate(a);
-            cr.moveTo(-11, 0);
-            cr.curveTo(-5, -b, 5, -b, 11, 0);
-            cr.restore();
-            cr.stroke();
-        }
+        within(cr, ball, () => {
+            // Wound three ways, each over the last.
+            for (const [turn, x, y, n] of [[0.5, 0, -12.5, 6], [-0.75, -7, -18, 4], [1.75, 6, -7, 4]]) {
+                cr.save();
+                cr.translate(x, y);
+                cr.rotate(turn);
+                if (n < 6) {
+                    oval(cr, 0, 0, 15, 2.3 * n * 0.62);
+                    tint(cr, WOOL);
+                }
+                for (let i = 0; i < n; i++) {
+                    const v = (i - (n - 1) / 2) * (n < 6 ? 2.7 : 4.6);
+                    cr.moveTo(-15, v * 0.55);
+                    cr.curveTo(-6, v * 1.25, 6, v * 1.25, 15, v * 0.55);
+                    pen(cr, i % 2 ? WOOL_DARK : WOOL_LIGHT, 1.35, 0.85);
+                }
+                cr.restore();
+            }
+            oval(cr, 2, -1.5, 15, 5);
+            tint(cr, WOOL_DARK, 0.28);
+            oval(cr, -5.4, -20.4, 4.6, 2.6, -0.6);
+            tint(cr, RIM, 0.4);
+        });
     },
 };
 
@@ -243,7 +359,8 @@ function drawCup(cr, {tilt, broken, dir}) {
     cr.rotate(tilt);
     cr.translate(0, 14);
     sticker(cr, [
-        [() => { cr.moveTo(10, -21); cr.curveTo(23, -23, 22, -5, 8, -7); }, CHINA, 4],
+        [() => { cr.moveTo(10, -21); cr.curveTo(23, -23, 22, -5, 8, -7); }, CHINA_DARK, 5.4],
+        [() => { cr.moveTo(10, -21); cr.curveTo(23, -23, 22, -5, 8, -7); }, CHINA, 2.8],
         [() => { cr.moveTo(-12, -27); cr.lineTo(12, -27); cr.curveTo(12, -8, 9, 0, 6, 0); cr.lineTo(-6, 0); cr.curveTo(-9, 0, -12, -8, -12, -27); cr.closePath(); }, CHINA],
         [() => oval(cr, 0, -27, 12, 3.4), COFFEE],
         [() => area(cr, [-11.4, -18], [11.4, -18], [10.6, -13], [-10.6, -13]), BLUE],

@@ -126,6 +126,7 @@ const strips = {
     loaf: seq(40, a => P({yaw: 2.4, sit: 1, loaf: a})), doze: seq(60, a => P({yaw: 2.4, sit: 1, loaf: 1, nap: a})), loaf_turn: seq(80, a => P({yaw: a * T, sit: 1, loaf: 1})),
     hop: seq(40, a => P({hop: a, moving: 1, run: 1, stride: .3})), crouch: seq(40, a => P({crouch: a})),
     groom: seq(120, a => P({yaw: 1.1, sit: 1, groom: a, t: a * 2.8})), happy: seq(40, a => P({yaw: 1.1, happy: a})), dizzy: seq(40, a => P({yaw: .9, roll: .5, dizzy: a})),
+    ball: seq(30, a => P({ball: a})), over: seq(90, a => P({ball: 1, over: a * T})), curl: seq(40, a => P({moving: 1, stride: a, curl: 2 * a - 1})),
     slam: seq(60, a => P({both: 1, swat: a})), jump: seq(40, a => P({jump: a})), angry: seq(40, a => P({yaw: 1.1, angry: a})),
     ...Object.fromEntries(['trot', 'prance', 'sneak', 'weary'].map(g => [g, seq(48, a => P({moving: 1, stride: a, [g]: 1}))])),
     bound: seq(48, a => P({moving: 1, run: 1, stride: a, bound: 1})), wild: seq(48, a => P({moving: 1, run: 1, stride: a, wild: 1})),
@@ -151,7 +152,7 @@ for (const [name, poses] of Object.entries(strips)) {
     const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cw, rows * ch), cr = new Cairo.Context(s);
     poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawAnimal(cr, p, name.startsWith('shadow_') ? shadow : name.startsWith('falcon_') ? horus : midnight); cr.restore(); });
     cr.$dispose(); s.flush(); s.writeToPNG(`${out}/strip-${name}.png`);
-    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid', 'haul', 'flap', 'circle'].includes(name.replace(/^(shadow|falcon)_/, ''))};
+    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid', 'haul', 'over', 'flap', 'circle'].includes(name.replace(/^(shadow|falcon)_/, ''))};
 }
 
 // Timing at the real pixel size: 100 px tall cat at 1.25 scale.

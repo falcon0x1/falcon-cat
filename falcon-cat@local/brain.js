@@ -21,6 +21,7 @@ const DORMANT_AFTER = 10;    // seconds asleep before the picture freezes, to sa
 const STRETCH_IF_SLEPT = 5;
 const FOLLOW_RATE = 8.5;     // 1/s, how eagerly it closes the gap
 const MAX_SPEED = 5600;      // px/s
+const TUMBLE = {step: 0.62, push: 7, most: 17, after: 0.3}; // radians a notch of the wheel is good for, and how it rolls on
 const LITHE = {follow: 19, off: 24, side: 0.74, strollAfter: 0.3, stroll: 2.6}; // a lithe cat keeps right up with the dot, stands closer, and strolls round it when it stops
 const MAX_POINTER_SPEED = 3000;
 const SWAT_TIME = 0.42, BIG_SWAT_TIME = 0.54, ROLL_TIME = 1.7, STRETCH_TIME = 1.4, MEOW_TIME = 0.55, BLINK_TIME = 0.17;
@@ -91,6 +92,8 @@ export class CatBrain {
         this._lithe = false;
         this._stroll = null;
         this._mayStroll = false;
+        this._giddy = this._rolls = true;
+        this._ball = this._ballAt = this._ballV = this._ballDue = this._ballLeft = 0; // rolled up, how far round, and how much is still to come
         this._climbs = true;
         this._window = null;
         this._home = this._watch = null;
@@ -269,6 +272,54 @@ export class CatBrain {
         this._calm = spirit === 'calm';
     }
 
+    /** Whether shaking the pointer makes it dizzy. */
+    setGiddy(giddy) {
+        this._giddy = giddy;
+    }
+
+    /** Whether it rolls along when you scroll. */
+    setRolls(rolls) {
+        this._rolls = rolls;
+    }
+
+    /**
+     * The wheel turned.
+     *
+     * @param {number} notches - down is positive, and rolls it forwards
+     */
+    scroll(notches) {
+        if (!this._rolls || !notches || this._home || this._held || this._silly || this._hauling || this._surprises.playing || this._perch || this._rush > 0.5)
+            return;
+        this._disturb();
+        this._stretch = 0;
+        // Turning back, it does not first finish the old way.
+        if (this._ballDue * notches < 0)
+            this._ballDue = 0;
+        this._ballDue = clamp(this._ballDue + notches * TUMBLE.step, -2 * TAU, 2 * TAU);
+        this._ballLeft = TUMBLE.after;
+    }
+
+    _tumble(dt) {
+        if (this._held || this._silly || this._rush > 0.6)
+            this._ballLeft = this._ballDue = 0;
+        this._ballLeft = Math.max(0, this._ballLeft - dt);
+        const rolling = this._ballLeft > 0 || Math.abs(this._ballDue) > 0.05 || Math.abs(wrap(this._ballAt)) > 0.12;
+        if (rolling && !this._ballLeft && Math.abs(this._ballDue) < 0.05)
+            this._ballDue = this._ballV >= 0 ? (TAU - this._ballAt % TAU) % TAU : -((TAU + this._ballAt % TAU) % TAU); // over on to its feet
+        this._ball = toward(this._ball, rolling ? 1 : 0, dt * (rolling ? 9 : 5));
+        if (!this._ball) {
+            this._ballAt = this._ballV = this._ballDue = 0;
+            return;
+        }
+        const want = rolling ? clamp(this._ballDue * TUMBLE.push, -TUMBLE.most, TUMBLE.most) : 0;
+        this._ballV = rolling && Math.abs(want) < 2 && this._ballDue ? Math.sign(want) * 2 : ease(this._ballV, want, 14, dt);
+        const by = Math.abs(this._ballV * dt) > Math.abs(this._ballDue) ? this._ballDue : this._ballV * dt;
+        this._ballAt += by;
+        this._ballDue -= by;
+        if (!rolling)
+            this._ballAt = 0;
+    }
+
     /**
      * Play one of them now.
      *
@@ -344,7 +395,7 @@ export class CatBrain {
             return 8;
         const busy = this._walking || this._moving > 0.01 || this._still < 0.4 ||
             this._swat || this._roll || this._stretch || this._meow || this._spin || this._dizzy ||
-            this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing || Math.abs(this._curl) > 0.02 ||
+            this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing || Math.abs(this._curl) > 0.02 || this._ball ||
             this._reach > 0 && this._reach < 1 || this._jump || this._tired || this._puzzled || this._angry || this._word.age || this._wobble || this._pinned ||
             this._tug || this._over || this._fly || this._dangle > 0 && this._dangle < 1;
         const swaying = this._aloft || [this._soft.lean, this._soft.bend, this._soft.squish].some(o => Math.abs(o.at) + Math.abs(o.v) / 15 > 0.02);
@@ -494,6 +545,7 @@ export class CatBrain {
         if (!this._hauling)
             this._walk(dt);
         this._tug = toward(this._tug, this._hauling ? 1 : 0, dt * (this._hauling ? 7 : 5));
+        this._tumble(dt);
         this._turn(dt);
         this._oneShots(dt);
         this._play(dt);
@@ -590,7 +642,7 @@ export class CatBrain {
             this._lastShake = this._t;
         if (this._hauling)
             this._turns.length = this._strokes.length = 0;
-        if (this._turns.length >= SHAKE_TURNS && this._t - this._lastShake > SHAKE_COOLDOWN) {
+        if (this._giddy && this._turns.length >= SHAKE_TURNS && this._t - this._lastShake > SHAKE_COOLDOWN) {
             this._turns.length = this._strokes.length = 0;
             this._petLeft = this._stalk = this._hop = this._groom = 0;
             this._spin = 0.001;
@@ -832,7 +884,7 @@ export class CatBrain {
 
         // It has to get up first, and it does not walk on its back.
         const free = (1 - smooth(0, 0.8, this._nap)) * (1 - 0.8 * this._sit) *
-            (this._silly ? 0 : 1) * (this._stretch && gap < 2 ? 0 : 1);
+            (this._silly ? 0 : 1) * (1 - 0.9 * this._ball) * (this._stretch && gap < 2 ? 0 : 1);
         let vx = 0, vy = 0;
         if (this._walking && left > 0) {
             const v = Math.min(this._perch ? (this._perch.speed ?? PERCH_SPEED_U) * k : this._errand ? this._errand.speed * k : MAX_SPEED, left * (this._lithe && !this._perch && !this._errand ? LITHE.follow : FOLLOW_RATE)) * free;
@@ -1229,7 +1281,7 @@ export class CatBrain {
     }
 
     _settle(dt) {
-        const acting = this._silly || this._stretch || this._petLeft || this._stalk || this._chasing || this._reach || this._pinned || this._hauling || this._alert;
+        const acting = this._silly || this._ball || this._stretch || this._petLeft || this._stalk || this._chasing || this._reach || this._pinned || this._hauling || this._alert;
         const rest = !this._walking && !acting;
         const sit = rest && this._tired > 0 || rest && this._still > (this._mood === 'text' ? SIT_AFTER / 2 : SIT_AFTER) && !this._shakeOff || this._sit > 0.5 && rest;
         const nap = sit && this._still > NAP_AFTER && !this._held;
@@ -1299,7 +1351,7 @@ export class CatBrain {
             hop: this._hop || this._over,
             tug: smooth(0, 1, this._tug),
             dangle: smooth(0, 1, this._dangle),
-            crouch: Math.max(this._crouch, 0.8 * this._windUp),
+            crouch: Math.max(this._crouch, 0.8 * this._windUp, this._winged ? this._ball : 0),
             groom: this._groom,
             happy: this._happy,
             dizzy: this._dizzy,
@@ -1314,6 +1366,8 @@ export class CatBrain {
             lean: clamp(this._soft.lean.at, -1, 1),
             bend: clamp(this._soft.bend.at, -1, 1),
             curl: this._curl,
+            ball: this._ball,
+            over: this._ballAt,
             squish: clamp(this._soft.squish.at, -0.25, 0.25),
             aloft: this._aloft,
             fly: this._fly,

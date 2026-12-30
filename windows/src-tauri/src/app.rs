@@ -250,6 +250,7 @@ pub fn run() {
             let handle = window.hwnd()?.0 as isize;
             desktop::prepare(handle);
             desktop::listen_for_hotkey(app.handle().clone());
+            desktop::listen_for_wheel();
             desktop::watch(app.handle().clone(), mouse, handle);
             Ok(())
         })

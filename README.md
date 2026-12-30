@@ -32,6 +32,7 @@ To remove it: `./install.sh --remove`
 | stroke slowly back and forth next to it | is happy: purrs, dances, hearts |
 | twitch the dot a little | crouches, wiggles and pounces |
 | right or middle click | meows, and every third time gets a fright |
+| scroll | rolls up and tumbles along with the wheel, forwards or backwards. On GNOME only over the desktop and the top bar: Wayland tells no extension about the wheel over an app |
 | shake the pointer side to side | runs in circles, falls over dizzy, shakes it off |
 | stop for a second | sits down, watches the dot, sometimes pats it, washes its face |
 | stop for seven seconds | tucks its paws in, like a loaf |
@@ -93,7 +94,7 @@ see at once what you are choosing.
   minute or so.
 - **Surprises**: press one to see it right away. Untick those that should not come by themselves.
 - **Sounds** are off by default.
-- **More settings**: its eyes and light edge, sitting on windows, funny clicks, whether there is a dot instead of the
+- **More settings**: its eyes and light edge, sitting on windows, funny clicks, getting dizzy, rolling when you scroll, whether there is a dot instead of the
   arrow, its colour, what it turns into over links, text and edges (paws, a tail, fish, yarn, feathers, or the dot with
   signs), and **Reset everything**.
 

@@ -249,6 +249,7 @@ export function drawFalcon(cr, pose, coat) {
         cr.fill();
         cr.restore();
     }
+    if (pose.ball) { cr.translate(0, -26); cr.rotate((pose.over ?? 0) * (cy < 0 ? -1 : 1)); cr.translate(0, 26); }
     cr.scale(GROWN * (1 + .6 * squish), GROWN * (1 - squish));
 
     if (coat.edge) {                       // the sticker edge: everything once, too big, underneath

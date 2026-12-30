@@ -1,6 +1,9 @@
 //! The window over the whole desktop, and what the mouse is doing.
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicI32, Ordering},
+        Arc, Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -17,10 +20,15 @@ use windows_sys::{
         },
         System::Threading::GetCurrentProcessId,
         UI::{
+            Input::{
+                GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RID_INPUT,
+                RIM_TYPEMOUSE,
+            },
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
             },
             WindowsAndMessaging::{
+                CreateWindowExW, DispatchMessageW, HWND_MESSAGE, RI_MOUSE_WHEEL, WM_INPUT,
                 GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
                 GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetPropW, SetWindowDisplayAffinity,
                 SetWindowLongPtrW, MSG, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_HOTKEY,
@@ -60,6 +68,8 @@ pub struct Pointer {
     /// How often each was pressed so far; a page that looks 60 times a second misses fast clicks.
     presses: u32,
     meows: u32,
+    /// How far the wheel has turned so far, in 120ths of a notch.
+    wheel: i32,
     /// See `cursors::current`.
     shape: u32,
     window: Option<Edge>,
@@ -140,6 +150,38 @@ pub fn listen_for_hotkey(app: AppHandle) {
             if message.message == WM_HOTKEY {
                 let _ = app.emit("hotkey", ());
             }
+        }
+    });
+}
+
+static WHEEL: AtomicI32 = AtomicI32::new(0);
+
+/// Hear the wheel over any window. Unlike a hook, this never holds up the mouse.
+pub fn listen_for_wheel() {
+    thread::spawn(|| unsafe {
+        let none = std::ptr::null_mut();
+        let window = CreateWindowExW(0, w!("STATIC"), w!(""), 0, 0, 0, 0, 0, HWND_MESSAGE, none, none, std::ptr::null());
+        if window.is_null() {
+            return;
+        }
+        let mice = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: RIDEV_INPUTSINK, hwndTarget: window };
+        if RegisterRawInputDevices(&mice, 1, size_of::<RAWINPUTDEVICE>() as u32) == 0 {
+            return;
+        }
+        let mut message: MSG = std::mem::zeroed();
+        while GetMessageW(&mut message, none, 0, 0) > 0 {
+            if message.message == WM_INPUT {
+                let mut input: RAWINPUT = std::mem::zeroed();
+                let mut size = size_of::<RAWINPUT>() as u32;
+                let read = GetRawInputData(message.lParam as HRAWINPUT, RID_INPUT, &mut input as *mut _ as _, &mut size, size_of::<RAWINPUTHEADER>() as u32);
+                if read != u32::MAX && input.header.dwType == RIM_TYPEMOUSE {
+                    let buttons = input.data.mouse.Anonymous.Anonymous;
+                    if u32::from(buttons.usButtonFlags) & RI_MOUSE_WHEEL != 0 {
+                        WHEEL.fetch_add(i32::from(buttons.usButtonData as i16), Ordering::Relaxed);
+                    }
+                }
+            }
+            DispatchMessageW(&message);
         }
     });
 }
@@ -232,6 +274,7 @@ fn look(old: Pointer) -> Pointer {
         secondary,
         presses: old.presses.wrapping_add(count(old.primary, primary, hit(left))),
         meows: old.meows.wrapping_add(count(old.secondary, secondary, hit(right) || hit(middle))),
+        wheel: WHEEL.load(Ordering::Relaxed),
         shape: cursors::current(),
         window: old.window,
         screen: old.screen,

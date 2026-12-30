@@ -46,6 +46,14 @@
       <default>true</default>
       <summary>Go and sit on top of the window in use when nothing happens</summary>
     </key>
+    <key name="dizzy" type="b">
+      <default>true</default>
+      <summary>Run in circles and fall over when you shake the pointer</summary>
+    </key>
+    <key name="roll-on-scroll" type="b">
+      <default>true</default>
+      <summary>Roll head over heels when you scroll over the desktop or the top bar</summary>
+    </key>
     <key name="keep-pointer" type="b">
       <default>false</default>
       <summary>Keep the normal pointer instead of the dot</summary>

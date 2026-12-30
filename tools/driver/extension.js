@@ -213,6 +213,35 @@ export default class Driver extends Extension {
             ok(ticks() > 2 && pose().swat > 0, `a click alone wakes it, without any movement (${ticks()} steps)`);
         };
 
+        scenarios.scroll = async () => {
+            const wheel = global.stage.get_context().get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+            const roll = async (direction, times) => {
+                let over = 0;
+                for (let i = 0; i < times; i++) {
+                    wheel.notify_discrete_scroll(now(), direction, Clutter.ScrollSource.WHEEL);
+                    for (let j = 0; j < 4; j++) {
+                        await sleep(20);
+                        if (Math.abs(pose().over) > Math.abs(over))
+                            over = pose().over;
+                    }
+                    if (i === 3 && direction === Clutter.ScrollDirection.DOWN)
+                        await shot('r-roll');
+                }
+                return over;
+            };
+            await move(800, 500, 200);
+            await sleep(1500);
+            const down = await roll(Clutter.ScrollDirection.DOWN, 8);
+            ok(down > 2, `scrolling down rolls it forwards (${down.toFixed(1)})`);
+            await sleep(1500);
+            ok(pose().ball === 0, '  and it lands on its feet');
+            const up = await roll(Clutter.ScrollDirection.UP, 8);
+            ok(up < -2, `scrolling up rolls it backwards (${up.toFixed(1)})`);
+            await sleep(1500);
+            settings.set_boolean('roll-on-scroll', false);
+            ok(await roll(Clutter.ScrollDirection.DOWN, 4) === 0, '  not when it is switched off');
+        };
+
         scenarios.wake = async () => {
             await move(1300, 420, 200);
             await sleep(2600);
@@ -639,6 +668,9 @@ export default class Driver extends Extension {
             await press1(flip('keep-pointer'));
             await press1(flip('sit-on-windows'));
             await press1(flip('funny-clicks'));
+            await press1(flip('dizzy'));
+            await press1(flip('roll-on-scroll'));
+            ok(!overlay()._brain._giddy && !overlay()._brain._rolls, 'no dizziness and no rolling');
             ok(!settings.get_boolean('sit-on-windows') && !settings.get_boolean('funny-clicks'), 'the other switches');
             await shot('j-changed');
             await press1(panel._more.child.get_last_child());

@@ -89,6 +89,8 @@ $('more').append(
     several('outline', 'Light edge', '', options('outline', 'Light edge', OUTLINES)),
     row('climbs', 'Sits on windows', 'When you leave the mouse alone', flip('climbs')),
     row('funny', 'Funny clicks', 'Slams, misses and frights', flip('funny')),
+    row('giddy', 'Gets dizzy', 'When you shake the mouse', flip('giddy')),
+    row('rolls', 'Rolls when you scroll', '', flip('rolls')),
     element('h2', {textContent: 'The pointer'}),
     row('keepPointer', 'A dot instead of the arrow', '', flip('keepPointer', true)),
     several('dot', 'Its colour', '', options('dot', 'Colour of the dot', DOTS, 'dot')),
