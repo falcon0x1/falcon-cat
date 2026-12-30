@@ -33,7 +33,7 @@ To remove it: `./install.sh --remove`
 | twitch the dot a little | crouches, wiggles and pounces |
 | right or middle click | meows, and every third time gets a fright |
 | wait while something loads | drinks an iced coffee, reads a book or chases its tail, something else each time |
-| scroll | rolls up and tumbles along with the wheel, forwards or backwards. On GNOME only over the desktop and the top bar: Wayland tells no extension about the wheel over an app |
+| scroll | rolls up and tumbles along with the wheel, forwards or backwards. On GNOME that is over the desktop and the top bar, and over apps too after `./install.sh --wheel` |
 | shake the pointer side to side | runs in circles, falls over dizzy, shakes it off |
 | stop for a second | sits down, watches the dot, sometimes pats it, washes its face |
 | stop for seven seconds | tucks its paws in, like a loaf |

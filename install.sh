@@ -1,5 +1,7 @@
 #!/bin/bash
 # ./install.sh            install Falcon Cat for this user and switch it on
+# ./install.sh --wheel    also let the cat feel the mouse wheel over apps (asks for your password)
+# ./install.sh --no-wheel take that back
 # ./install.sh --remove   switch it off and uninstall it
 set -euo pipefail
 uuid=falcon-cat@local
@@ -20,8 +22,33 @@ if want and get("disable-user-extensions") == "true":
 E
 }
 
+# Whoever sits at the screen may read mice and touchpads, and so may their programs. Keyboards stay closed.
+rule=/etc/udev/rules.d/71-falcon-cat-wheel.rules
+apply_rules() {
+    sudo udevadm control --reload
+    sudo udevadm trigger --subsystem-match=input --action=change
+}
+case "${1:-}" in
+--wheel)
+    sudo tee "$rule" >/dev/null <<'E'
+# Falcon Cat: feel the mouse wheel over any window.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}!="1", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}!="1", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"
+E
+    apply_rules
+    echo "The cat may feel the wheel now, over any app."
+    ;;
+--no-wheel)
+    sudo rm -f "$rule"
+    apply_rules
+    echo "The cat feels the wheel only over the desktop and the top bar. Log out and back in to finish."
+    exit 0
+    ;;
+esac
+
 if [ "${1:-}" = "--remove" ]; then
     set_enabled no
+    if [ -e "$rule" ]; then echo "To take back the wheel permission too: ./install.sh --no-wheel"; fi
     # The shell does not know an extension yet if you never logged in again after installing it.
     installed=${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$uuid
     gnome-extensions uninstall "$uuid" 2>/dev/null || true
@@ -40,7 +67,7 @@ build=$(mktemp -d)
 gnome-extensions pack "$here/$uuid" --force --out-dir "$build" \
     --extra-source=animals.js --extra-source=brain.js --extra-source=coats.js --extra-source=dot.js \
     --extra-source=effects.js --extra-source=falcon.js --extra-source=overlay.js --extra-source=panel.js --extra-source=pictures.js --extra-source=pixel.js --extra-source=pointers.js \
-    --extra-source=props.js --extra-source=rig.js --extra-source=scene.js --extra-source=shapes.js --extra-source=sounds.js --extra-source=surprises.js \
+    --extra-source=props.js --extra-source=rig.js --extra-source=scene.js --extra-source=shapes.js --extra-source=sounds.js --extra-source=surprises.js --extra-source=wheel.js \
     --extra-source=icons --extra-source=sounds
 gnome-extensions install --force "$build/$uuid.shell-extension.zip"
 set_enabled yes

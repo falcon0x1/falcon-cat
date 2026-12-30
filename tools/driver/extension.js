@@ -230,6 +230,57 @@ export default class Driver extends Extension {
             await shot('g-bleat');
         };
 
+        // wheel.js, with pipes in place of a mouse, a touchpad and a keyboard.
+        scenarios.wheel = async () => {
+            const {Wheel} = await import(`file://${GLib.get_user_data_dir()}/gnome-shell/extensions/falcon-cat@local/wheel.js`);
+            const root = `${OUT}/devices`, sh = script => Gio.Subprocess.new(['bash', '-c', script], Gio.SubprocessFlags.NONE);
+            const caps = {event0: ['0', '103', '0'], event1: ['2420 0 0 0 0 0', '0', '3'], event2: ['40000000', '103', '0']};
+            for (const [name, [key, rel, abs]] of Object.entries(caps)) {
+                GLib.mkdir_with_parents(`${root}/sys/${name}/device/capabilities`, 0o755);
+                for (const [what, bits] of Object.entries({key, rel, abs}))
+                    GLib.file_set_contents(`${root}/sys/${name}/device/capabilities/${what}`, `${bits}\n`);
+            }
+            sh(`mkdir -p ${root}/dev; cd ${root}/dev; mkfifo event0 event1 event2; exec 3<>event0 4<>event1 5<>event2; sleep 60`);
+            await sleep(500);
+            const event = (type, code, value) => {
+                const b = new Uint8Array(24), v = new DataView(b.buffer);
+                v.setUint16(16, type, true);
+                v.setUint16(18, code, true);
+                v.setInt32(20, value, true);
+                return Array.from(b, x => `\\x${x.toString(16).padStart(2, '0')}`).join('');
+            };
+            const send = async (name, ...events) => {
+                sh(`printf '${events.map(e => event(...e)).join('')}' > ${root}/dev/${name}`);
+                await sleep(300);
+            };
+            let felt = 0;
+            const wheel = new Wheel(n => { felt += n; }, {dev: `${root}/dev`, sys: `${root}/sys`});
+            ok(wheel.active && wheel._open.size === 2, `opens the mouse and the touchpad, not the keyboard (${[...wheel._open.keys()].sort().join()})`);
+            await send('event0', [2, 0, 5], [2, 8, -1], [0, 0, 0]);
+            ok(felt === 1, `  a notch towards you is down (${felt})`);
+            await send('event0', [2, 8, 2]);
+            ok(felt === -1, `  away from you is up (${felt})`);
+            felt = 0;
+            await send('event1', [3, 1, 1000], [3, 1, 700]);
+            ok(felt === 0, '  one finger is no scrolling');
+            await send('event1', [1, 0x14d, 1], [3, 1, 700], [3, 1, 500], [3, 1, 300], [1, 0x14d, 0]);
+            ok(felt > 1, `  two fingers up is down, as on a phone (${felt.toFixed(1)})`);
+            felt = 0;
+            wheel.destroy();
+            await send('event0', [2, 8, -1]);
+            ok(felt === 0, '  and it stops listening');
+
+            // The cat itself, from such a mouse.
+            settings.set_boolean('roll-on-scroll', false);
+            ok(!overlay()._wheel, '  nothing is open when rolling is off');
+            settings.set_boolean('roll-on-scroll', true);
+            ok(overlay()._wheel && !overlay()._wheel.active, '  and nothing without the permission');
+            await sleep(1500);
+            overlay()._wheel._onScroll(3);
+            await sleep(300);
+            ok(pose().ball > 0.5, '  the cat rolls');
+        };
+
         // The cat made of squares has a drawing of its own: run, sit, ball, sleep.
         scenarios.pixel = async () => {
             settings.set_string('coat', 'pixel');

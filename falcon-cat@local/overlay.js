@@ -18,6 +18,7 @@ import {PROP_EXTENT, drawProp} from './props.js';
 import {EXTENT} from './rig.js';
 import {paintScene} from './scene.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
+import {Wheel} from './wheel.js';
 
 const POP_TIME = 0.14;       // s, for a new pointer shape to appear
 const PRESS_TIME = 0.12;     // s, for the dot to shrink while a button is down
@@ -132,12 +133,13 @@ export class Overlay {
         ];
 
         // The shell only sees the wheel over what is its own: the desktop, the top bar, the overview.
-        // Over an app's window it goes straight to the app, and no extension is told.
+        // Over an app's window it goes straight to the app, and no extension is told: see wheel.js.
         this._scrollId = global.stage.connect('captured-event', (_, event) => {
-            if (event.type() === Clutter.EventType.SCROLL && !this._hiders.size)
+            if (event.type() === Clutter.EventType.SCROLL && !this._wheel?.active)
                 this._scroll(event);
             return Clutter.EVENT_PROPAGATE;
         });
+        this._watchWheel(rolls);
 
         this._shapes = new ShapeLibrary();
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
@@ -153,6 +155,7 @@ export class Overlay {
         this._destroyed = true;
         this._stopClock();
         global.stage.disconnect(this._scrollId);
+        this._watchWheel(false);
         this._shapes.cancel();
         this._interface.disconnect(this._themeId);
         this._trackerIds.forEach(id => this._tracker.disconnect(id));
@@ -214,6 +217,21 @@ export class Overlay {
 
     setRolls(rolls) {
         this._brain.setRolls(rolls);
+        this._watchWheel(rolls);
+    }
+
+    _watchWheel(on) {
+        if (on === !!this._wheel)
+            return;
+        this._wheel?.destroy();
+        this._wheel = on ? new Wheel(notches => this._rollBy(notches)) : null;
+    }
+
+    _rollBy(notches) {
+        if (this._hiders.size)
+            return;
+        this._brain.scroll(notches);
+        this._wake();
     }
 
     // A notch of a wheel comes twice, as a smooth step and as a plain one.
@@ -221,11 +239,10 @@ export class Overlay {
         const {UP, DOWN, SMOOTH} = Clutter.ScrollDirection, direction = event.get_scroll_direction();
         if (direction === SMOOTH) {
             this._smoothAt = event.get_time();
-            this._brain.scroll(Math.max(-3, Math.min(3, event.get_scroll_delta()[1])));
+            this._rollBy(Math.max(-3, Math.min(3, event.get_scroll_delta()[1])));
         } else if ((direction === UP || direction === DOWN) && event.get_time() !== this._smoothAt) {
-            this._brain.scroll(direction === DOWN ? 1 : -1);
+            this._rollBy(direction === DOWN ? 1 : -1);
         }
-        this._wake();
     }
 
     /** Play a surprise as soon as the pointer rests: a kind from surprises.js, or any. */

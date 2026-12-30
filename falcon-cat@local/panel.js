@@ -245,7 +245,7 @@ export class SettingsPanel {
             this._flip('sit-on-windows', 'Sits on windows', false, false, 'When you leave the mouse alone'),
             this._funny,
             this._flip('dizzy', 'Gets dizzy', false, false, 'When you shake the mouse'),
-            this._flip('roll-on-scroll', 'Rolls when you scroll', false, false, 'Over the desktop and the top bar'),
+            this._flip('roll-on-scroll', 'Rolls when you scroll', false, false, 'Over apps too, after ./install.sh --wheel'),
             heading('The pointer'),
             this._flip('keep-pointer', 'A dot instead of the arrow', true, false, ''),
             this._dots, this._pointers,
