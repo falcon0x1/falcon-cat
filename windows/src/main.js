@@ -1,13 +1,14 @@
-// Falcon Cat for Windows: settings, tray menu and sounds. What you see of the settings is panel.js.
+// Falcon Cat for Windows and macOS: settings, tray menu and sounds. What you see of the settings is panel.js.
 import {soundFile} from './cat/sounds.js';
 import {SURPRISES} from './cat/surprises.js';
 import {Overlay} from './overlay.js';
 
 const {core: {invoke}, event: {listen, emit}, menu: {Menu}, tray: {TrayIcon}} = window.__TAURI__;
 
+const MAC = /Mac/.test(navigator.userAgent);
 const DEFAULTS = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
-    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, keepPointer: false, sounds: false, volume: 60, discreet: false,
+    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, breaks: '50', keepPointer: false, sounds: false, volume: 60, discreet: false,
 };
 
 const load = () => {
@@ -53,6 +54,11 @@ async function send() {
 }
 
 function restoreCursors() {
+    if (MAC) {
+        drawn.clear();
+        invoke('draw_pointers', {on: false}).catch(console.error);
+        return;
+    }
     pictures.clear();
     restoring = true;
     send();
@@ -60,6 +66,13 @@ function restoreCursors() {
 
 // Pictures go over as plain bytes: four numbers, then the pixels.
 function setCursor(id, size, hotspot, pixels) {
+    if (MAC) {
+        if (!drawn.size)
+            invoke('draw_pointers', {on: true}).catch(console.error);
+        drawn.set(id, new ImageData(pixels, size, size));
+        showing = null;
+        return;
+    }
     const message = new Uint8Array(16 + pixels.length);
     new Uint32Array(message.buffer, 0, 4).set([id, size, size, hotspot]);
     message.set(pixels, 16);
@@ -67,11 +80,34 @@ function setCursor(id, size, hotspot, pixels) {
     send();
 }
 
+// macOS keeps its own pointers, so there the page draws ours where the hidden one is.
+const drawn = new Map(), pointer = document.getElementById('pointer');
+let showing = null;
+function movePointer(id, x, y) {
+    const picture = drawn.get(id);
+    pointer.style.visibility = picture ? 'visible' : 'hidden';
+    if (!picture)
+        return;
+    if (showing !== picture) {
+        showing = picture;
+        const side = `${picture.width / devicePixelRatio}px`;
+        if (pointer.width !== picture.width) {
+            pointer.width = pointer.height = picture.width;
+            pointer.style.width = pointer.style.height = side;
+        }
+        pointer.getContext('2d').putImageData(picture, 0, 0);
+    }
+    const half = picture.width / devicePixelRatio / 2;
+    pointer.style.transform = `translate(${x - half}px, ${y - half}px)`;
+}
+
 const overlay = new Overlay(['behind', 'cat', 'front'].map(id => document.getElementById(id)), {
     readPointer: () => invoke('read_pointer'),
+    readIdle: () => invoke('idle_seconds'),
     sleep: () => invoke('sleep').catch(console.error),
     restoreCursors,
     setCursor,
+    movePointer: MAC ? movePointer : () => {},
 }, settings, play);
 
 function change(changes) {

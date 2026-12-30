@@ -40,6 +40,7 @@ const READY_CLICKS = 3, READY_WINDOW = 1.2, READY_TIME = 0.9, READY_POSE = 0.2;
 const DOUBLE_CLICK = 0.4, SLAM_TIME = 0.5;
 const FRENZY_CLICKS = 5, FRENZY_LINGER = 0.45, FRENZY_SWAT_TIME = 0.19, TIRED_AFTER = 1.2, TIRED_TIME = 2.4;
 const PIN_AFTER = 0.7, JUMP_TIME = 0.55, PUZZLED_TIME = 1.2, GRUMPY_TIME = 1.4;
+const STRIKE = 12; // s it sits with its coffee and leaves the dot alone, to make you take a break
 const WORD_TIME = 0.9, WOBBLE_TIME = 0.7, NUDGE_TIME = 0.5;
 const SLAM_WORDS = ['BONK!', 'POW!', 'BAP!', 'GOTCHA!'], MISS_EVERY = [5, 9], FRIGHT_EVERY = 3;
 
@@ -103,6 +104,8 @@ export class CatBrain {
         this._ball = this._ballAt = this._ballV = this._ballDue = this._ballLeft = 0; // rolled up, how far round, and how much is still to come
         this._climbs = true;
         this._window = null;
+        this._strike = 0;
+        this._line = null; // what it will say next while it is at it
         this._home = this._watch = null;
         this._random = random;
         this._surprises = new Surprises(this, random);
@@ -389,7 +392,8 @@ export class CatBrain {
         return lo + Math.floor(this._random() * (hi - lo + 1));
     }
 
-    _say(text) {
+    _say(text, time = WORD_TIME) {
+        this._wordTime = time;
         this._word = {text, age: 0.001};
     }
 
@@ -410,6 +414,29 @@ export class CatBrain {
         this._moodAge = 0;
     }
 
+    /**
+     * Sit down with a coffee and stop chasing for a bit: you should have one too.
+     *
+     * @param {string} text - how long you have been at it
+     * @returns {boolean} false if it is no good moment
+     */
+    remind(text) {
+        if (this._home || this._held || this._hauling || this._silly || this._surprises.playing || this._strike)
+            return false;
+        this._strike = STRIKE;
+        this._post = {x: this._px, y: this._py};
+        this._line = text;
+        this._still = 0;
+        this._slept = 0;
+        return true;
+    }
+
+    /** You are back from a break. */
+    welcome() {
+        this._proud = 2.4;
+        this._say('Hi!', 2);
+    }
+
     /** Fully asleep for so long that nothing needs redrawing. */
     get dormant() {
         return this._slept > DORMANT_AFTER;
@@ -417,7 +444,7 @@ export class CatBrain {
 
     /** How often the picture is worth updating. Infinity = every display frame. */
     get fps() {
-        if (this._surprises.playing || this.prop)
+        if (this._surprises.playing || this.prop || this._strike)
             return Infinity;
         if (this.dormant)
             return 0;
@@ -560,6 +587,15 @@ export class CatBrain {
             this._watch = {x: px, y: py};
             px = this._home.x + this._home.width / 2;
             py = this._home.y + 60 * this._k;
+        }
+        if (this._strike) {
+            this._strike = this._home ? 0 : Math.max(0, this._strike - dt);
+            // To it the dot stays where it was.
+            ({x: px, y: py} = this._post);
+            if (this._line && this._treat > 0.9 && !this._word.age) {
+                this._say(this._line, 3.6);
+                this._line = this._line === 'Break?' ? null : 'Break?';
+            }
         }
         this._sensePointer(dt, px, py);
         if (this._surprises.playing) {
@@ -1210,7 +1246,7 @@ export class CatBrain {
 
     // What the clicks have set going besides the swat itself.
     _joke(dt, advance) {
-        this._word.age = advance(this._word.age, WORD_TIME);
+        this._word.age = advance(this._word.age, this._wordTime);
         this._wobble = advance(this._wobble, WOBBLE_TIME);
         this._nudge = advance(this._nudge, NUDGE_TIME);
         const jumping = this._jump;
@@ -1257,12 +1293,13 @@ export class CatBrain {
         const waiting = !this._surprises.playing && this._mood === 'busy' && this._moodAge > CHASE_DELAY &&
             !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap && !this._ball;
         this._chasing = this._ownTail || waiting && doing === 'tail' && this._moodAge < CHASE_DELAY + CHASE_TIME;
-        this._treating = waiting && doing !== 'tail' && this._moodAge < TREAT_TIME && !this._perch && !this._swat;
+        const strike = this._strike > 0.8 && !this._walking && !this._perch;
+        this._treating = strike || waiting && doing !== 'tail' && this._moodAge < TREAT_TIME && !this._perch && !this._swat;
         if (this._treating && !this._treat) {
-            this._treatKind = doing;
+            this._treatKind = strike ? 'sip' : doing;
             this._treatAge = 0;
         }
-        const out = this._treating && this._treatKind === doing && this._sit > 0.8;
+        const out = this._treating && this._treatKind === (strike ? 'sip' : doing) && this._sit > 0.8;
         this._treat = toward(this._treat, out ? 1 : 0, dt * (out ? 3.5 : 6));
         this._treatAge += dt;
 

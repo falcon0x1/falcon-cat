@@ -1,6 +1,7 @@
 // gjs -m tools/test-brain.js : behaviour checks with a simulated pointer.
 import System from 'system';
 import {CatBrain, STANDOFF_U} from '../falcon-cat@local/brain.js';
+import {WorkClock} from '../falcon-cat@local/breaks.js';
 import {SURPRISES} from '../falcon-cat@local/surprises.js';
 import {isArrow} from '../falcon-cat@local/dot.js';
 
@@ -189,4 +190,14 @@ for (const [size, winged] of [[48, false], [96, false], [200, false], [96, true]
     if (random() < .1) c.b.setWindow(random() < .3 ? null : {x: random() * 2000, y: 150 + random() * 1500, width: 50 + random() * 1500});
     c.run(random() * (random() < .05 ? 20 : .5), () => (p = [Math.min(3840, Math.max(0, p[0] + v[0] * DT)), Math.min(2160, Math.max(0, p[1] + v[1] * DT))])); }
   ok(true, `fuzz at size ${size}${winged ? ', winged' : ''}: every value stayed in range`); }
+{ const h = (id, plan) => { const c = new WorkClock(id), out = []; let t = 0, idle = 0; for (const [secs, quiet] of plan) for (let i = 0; i < secs; i += 5) { t += 5; idle = quiet ? idle + 5 : 1; const w = c.look(idle, 5); if (w) { out.push(`${w}@${Math.round(t / 60)}`); if (w === 'ask') c.asked(); } } return [out.join(), c]; };
+  const M = 60, busy = m => [m * M, false], quiet = m => [m * M, true], read = n => Array.from({length: n}, () => [busy(1), quiet(1)]).flat();
+  let [out, c] = h('50', read(26)); ok(/^ask@5[01]$/.test(out), `after 50 minutes of reading and scrolling it asks for a break (${out})`);
+  [out] = h('50', [busy(70)]); ok(out === 'ask@55,ask@70', `if you never stop it waits a little, then asks anyway (${out})`);
+  [out] = h('50', [busy(30), quiet(6), busy(40)]); ok(!out.includes('ask'), `a real break starts it afresh (${out})`);
+  [out] = h('50', [busy(51), quiet(8), busy(1)]); ok(/back@/.test(out), `and it is glad to have you back (${out})`);
+  [out] = h('off', [busy(200)]); ok(!out, '  never, if you say so');
+  [, c] = h('50', [busy(40)]); ok(c.look(1, 3600) !== 'ask' && c.worked === 0, '  and a sleeping computer is a break too'); }
+{ const c = make(); c.run(2); ok(c.b.remind('50 min!'), 'it can go on strike'); let words = new Set(), sip = 0, far = 0; const [x, y] = [c.b.x, c.b.y]; c.run(10, t => { words.add(c.b.word.age ? c.b.word.text : ''); sip = Math.max(sip, c.b.pose.sip); far = Math.max(far, Math.hypot(c.b.x - x, c.b.y - y)); return [800 + 300 * Math.sin(t * 2), 500]; });
+  ok(sip === 1 && words.has('50 min!') && words.has('Break?') && far < 60, `  sits with a coffee and says so, whatever the dot does (${[...words].join(' ')}, ${far.toFixed()} px)`); c.run(5, () => [1500, 800]); ok(gap(c) < 1.6 && c.b.pose.sip === 0, '  and chases again afterwards'); }
 print(failed ? `${failed} FAILED` : 'all passed'); System.exit(failed ? 1 : 0);

@@ -10,6 +10,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
+import {BREAKS} from './breaks.js';
 import {COATS, EYES, OUTLINES, coatById, dress} from './coats.js';
 import {DOTS} from './dot.js';
 import {MOOD_PICTURES, Portrait, SHORT, SIZE_PICTURES, SURPRISE_PICTURES, dotPicture, pointerPicture} from './pictures.js';
@@ -103,7 +104,7 @@ export class SettingsPanel {
         this._back.add_style_class_name('falcon-cat-back');
         this._show = this._flip('paused', 'Show the cat', true);
         this._home = this._page(this._buildHome());
-        this._more = this._page(this._buildMore());
+        this._more = this._page(this._buildMore(), true);
         this._pages = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
         this._pages.add_child(this._home);
         this._pages.add_child(this._more);
@@ -138,9 +139,9 @@ export class SettingsPanel {
 
     // ---- what is on it
 
-    _page(content) {
+    _page(content, long = false) {
         return new St.ScrollView({
-            child: content, overlay_scrollbars: true, x_expand: true, y_expand: true,
+            child: content, overlay_scrollbars: !long, x_expand: true, y_expand: true,
             hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC,
         });
     }
@@ -246,6 +247,7 @@ export class SettingsPanel {
             this._funny,
             this._flip('dizzy', 'Gets dizzy', false, false, 'When you shake the mouse'),
             this._flip('roll-on-scroll', 'Rolls when you scroll', false, false, 'Over apps too, after ./install.sh --wheel'),
+            this._row('Break after', words('break-after', 'Break after', BREAKS)),
             heading('The pointer'),
             this._flip('keep-pointer', 'A dot instead of the arrow', true, false, ''),
             this._dots, this._pointers,
