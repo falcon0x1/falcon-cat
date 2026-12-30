@@ -21,6 +21,7 @@ const FLARE = {f: -8, h: 48, lean: 1.02, head: [17, 31], open: 1, fan: 1};   // 
 const STOOP = {f: -4, h: 29, lean: .42, head: [27, 20], open: 0, fan: .35};  // about to pounce
 const HOLD = {f: -8, h: 36, lean: 1.2, head: [10, 35], open: .8, fan: .8};   // hauling at something
 const BACK = {f: -2, h: 24, lean: .1, head: [33, 5], open: .35, fan: .3};    // lying on its back
+const TUCK = {f: -3, h: 27, lean: .95, head: [13, 12], open: 0, fan: .1};       // rolled up
 const REACH = {f: 2, h: 33, lean: .3, head: [32, 11], open: .95, fan: .9};
 const between = (a, b, k) => k <= 0 ? a : k >= 1 ? b : {
     f: lerp(a.f, b.f, k), h: lerp(a.h, b.h, k), lean: lerp(a.lean, b.lean, k), head: lerpN(a.head, b.head, k), open: lerp(a.open, b.open, k), fan: lerp(a.fan, b.fan, k),
@@ -76,6 +77,7 @@ export function drawFalcon(cr, pose, coat) {
     K = between(between(K, STOOP, max(crouch, .8 * sneak)), SLEEP, nap);
     K = between(between(K, FLY, fly), FLARE, max(skid, .75 * hopping));
     K = between(between(between(K, REACH, stretch), HOLD, tug), BACK, down);
+    K = between(K, TUCK, smooth(0, 1, pose.ball ?? 0) * (1 - down) * (1 - nap));
     const open = clamp(max(K.open, .85 * cover, .9 * fright, .22 * happy, .16 * preen)), breath = sin(t * 2.1);
     const flutter = happy * sin(t * 22) + tug * sin(t * 15) + fright * sin(t * 40);
     // Wings go down fast and come up folded a little; the body rides on every beat.
@@ -87,11 +89,15 @@ export function drawFalcon(cr, pose, coat) {
     const yaw = pose.yaw + nap * wrap(PI / 2 - .75 * cos(pose.yaw) - pose.yaw), cy = cos(yaw), sy = sin(yaw);
     const phi = phi0 + fly * clamp(bend * .4, -.32, .32), cp = cos(phi), sp = sin(phi);
     const air = (24 * hopping + 25 * sin(PI * jump) + 27 * leap - 5 * amp * sin(beat - .5) + happy * (1 - sit) * 3.4 * abs(sin(t * 9))) * (1 - down);
+    // head over heels, round its middle
+    const over = pose.ball ? pose.over ?? 0 : 0, tc = cos(over), ts = sin(over);
     const place = (f, s, u) => {
+        if (over) { const h = u - 28; u = 28 - f * ts + h * tc; f = f * tc + h * ts; }
         const v = u - AXIS, S = s * cp - v * sp, U = AXIS + s * sp + v * cp + air, Y = f * sy + S * cy;
         return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
     };
     const dir = (f, s, u) => {
+        if (over) { const h = u; u = h * tc - f * ts; f = f * tc + h * ts; }
         const S = s * cp - u * sp, U = s * sp + u * cp, Y = f * sy + S * cy;
         return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
     };
@@ -112,7 +118,12 @@ export function drawFalcon(cr, pose, coat) {
     const H = place(Bf + hf + peck + 3 * strike + 8 * lag * (1 - fly), Bs + pose.headYaw * 2 + preen * side0 * 7 - bend * 3 * (1 - fly), Bh + hu + pose.headPitch * 2 - 5 * preen);
     const c1 = cos(pitch), s1 = sin(pitch), c2 = cos(tilt), s2 = sin(tilt), c3 = cos(hyaw), s3 = sin(hyaw);
     const wdir = (f, s, u) => {
-        const F = f * c1 - u * s1, V = f * s1 + u * c1, Q = s * c2 - V * s2, U = s * s2 + V * c2, Y = F * s3 + Q * c3;
+        let F = f * c1 - u * s1, V = f * s1 + u * c1, Q = s * c2 - V * s2, U = s * s2 + V * c2;
+        if (over) {
+            const c = cos(hyaw - yaw), d = sin(hyaw - yaw), a = F * c - Q * d, b = F * d + Q * c, A = a * tc + U * ts;
+            U = U * tc - a * ts; F = A * c + b * d; Q = b * c - A * d;
+        }
+        const Y = F * s3 + Q * c3;
         return [F * c3 - Q * s3, Y * SE - U * CE, Y * CE + U * SE];
     };
     const HF = wdir(1, 0, 0), HS = wdir(0, 1, 0), HU = wdir(0, 0, 1), hr = 1 + .05 * fright;
@@ -249,7 +260,6 @@ export function drawFalcon(cr, pose, coat) {
         cr.fill();
         cr.restore();
     }
-    if (pose.ball) { cr.translate(0, -26); cr.rotate((pose.over ?? 0) * (cy < 0 ? -1 : 1)); cr.translate(0, 26); }
     cr.scale(GROWN * (1 + .6 * squish), GROWN * (1 - squish));
 
     if (coat.edge) {                       // the sticker edge: everything once, too big, underneath

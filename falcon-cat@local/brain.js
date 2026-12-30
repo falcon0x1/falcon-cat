@@ -21,7 +21,7 @@ const DORMANT_AFTER = 10;    // seconds asleep before the picture freezes, to sa
 const STRETCH_IF_SLEPT = 5;
 const FOLLOW_RATE = 8.5;     // 1/s, how eagerly it closes the gap
 const MAX_SPEED = 5600;      // px/s
-const TUMBLE = {step: 0.62, push: 7, most: 17, after: 0.3}; // radians a notch of the wheel is good for, and how it rolls on
+const TUMBLE = {step: 0.8, push: 7, most: 17, after: 0.3}; // radians a notch of the wheel is good for, and how it rolls on
 const LITHE = {follow: 19, off: 24, side: 0.74, strollAfter: 0.3, stroll: 2.6}; // a lithe cat keeps right up with the dot, stands closer, and strolls round it when it stops
 const MAX_POINTER_SPEED = 3000;
 const SWAT_TIME = 0.42, BIG_SWAT_TIME = 0.54, ROLL_TIME = 1.7, STRETCH_TIME = 1.4, MEOW_TIME = 0.55, BLINK_TIME = 0.17;

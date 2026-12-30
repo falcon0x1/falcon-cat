@@ -103,6 +103,7 @@ export function drawPixels(cr, {body, tail, far, near: close, over, tailOver, he
     grid.fill(NONE);
     layer.fill(0);
 
+    const paintBody = () => {
     circles(put(tail));
     settle(BASE, false);
     for (const leg of far)
@@ -114,7 +115,8 @@ export function drawPixels(cr, {body, tail, far, near: close, over, tailOver, he
         circles(put(leg));
         settle(BASE, false);
     }
-
+    };
+    const paintHead = () => {
     // The head keeps its shape while it moves, so it goes from square to square as a whole.
     const hx = round(head.x / CELL) + X0, hy = round(head.y / CELL) + Y0, c = cos(head.roll), s = sin(head.roll);
     const turned = abs(head.forward), wide = 8.6 - .9 * turned, high = 5.4;
@@ -167,6 +169,14 @@ export function drawPixels(cr, {body, tail, far, near: close, over, tailOver, he
         if (abs(head.roll) < 1.2) {
             HAT.forEach((row, j) => stamp([row], tx - 4 + round((HAT.length - 1 - j) * head.roll * .9), ty - HAT.length + 1 + j, HAT_KEY));
         }
+    }
+    };
+    if (head.behind) {
+        paintHead();
+        paintBody();
+    } else {
+        paintBody();
+        paintHead();
     }
     for (const leg of over) {
         circles(put(leg));

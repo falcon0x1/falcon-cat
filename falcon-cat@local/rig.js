@@ -54,12 +54,15 @@ function palette(coat) {
 // ---------- projection state, rebuilt on every call ----------
 // local (f, s, u) -> body roll about the f axis at height AXIS -> yaw -> screen
 const AXIS = 22;
-let cr, cy, sy, cp, sp, air = 0;           // air = height of a leap; the shadow stays behind
+let cr, cy, sy, cp, sp, tc = 1, ts = 0, air = 0;           // air = height of a leap; the shadow stays behind
+const MID = 27;                            // the middle of a rolled up cat; it goes head over heels round it
 const place = (f, s, u) => {
+    if (ts || tc < 1) { const h = u - MID; u = MID - f * ts + h * tc; f = f * tc + h * ts; }
     const v = u - AXIS, S = s * cp - v * sp, U = AXIS + s * sp + v * cp + air, Y = f * sy + S * cy;
     return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
 };
 const dir = (f, s, u) => {
+    if (ts || tc < 1) { const h = u; u = h * tc - f * ts; f = f * tc + h * ts; }
     const S = s * cp - u * sp, U = s * sp + u * cp, Y = f * sy + S * cy;
     return [f * cy - S * sy, Y * SE - U * CE, Y * CE + U * SE];
 };
@@ -181,6 +184,7 @@ export function surface(c, F, S, U, rf, rs, ru) {
     const patch = Q => {
         const out = [], n = Q.length; let exit = null, enter0 = null;
         const D = Q.map(q => { const l_ = hypot(...q); return [q[0] / l_, q[1] / l_, q[2] / l_]; }), Z = D.map(q => q[0] * vx + q[1] * vy + q[2] * vz);
+        if (max(...Z) < .13) return out; // only its edge peeps round the rim, maybe on two sides at once
         const cross = (a, b) => { const k = Z[a] / (Z[a] - Z[b]), q = [0, 1, 2].map(j => lerp(D[a][j], D[b][j], k)), l_ = hypot(...q) || 1; return sc(q, 1 / l_); };
         const arc = (a, b) => { for (let i = 0; i <= 6; i++) { const q = [0, 1, 2].map(j => lerp(a[j], b[j], i / 6)), l_ = hypot(...q) || 1; out.push(put(q[0] / l_, q[1] / l_, q[2] / l_, 1.3)); } };
         for (let i = 0; i < n; i++) {
@@ -496,16 +500,18 @@ export function drawCat(cr_, pose, coat) {
     if (ball > 0) {
         const T = K.tail.map(q => q[3]);
         K = blendPose(K, {
-            body: [[-15, 0, 24, 21], [-6, 0, 30, 23], [7, 0, 29, 22], [13, 0, 25, 18]], head: [15, 0, 33],
-            fhip: [8, 8, 18], hhip: [-9, 9, 15], fpaw: [16, 7, 9], hpaw: [3, 11, 8],
-            tail: goat ? K.tail : [[-30, 5, 16, T[0]], [-28, 14, 6, T[1]], [-13, 20, 1, T[2]], [4, 21, 2, T[3]], [17, 17, 9, T[4]]],
+            // as big as its head, so that this disappears in the ball while it is underneath
+            body: [[-7, 0, 22, .86], [-5, 0, 30, .9], [2, 0, 31, .9], [5, 0, 25, .84]].map(([f, q, u, k]) => [f, q, u, k * B.skull[1]]), head: [9, 0, 28],
+            fhip: [8, 8, 18], hhip: [-7, 9, 13], fpaw: [13, 8, 7], hpaw: [5, 11, 3],
+            tail: goat ? [[-20, 0, 12, 7.5], [-24, 0, 14, 7], [-27, 0, 18, 5.8], [-29, 0, 23, 3.8], [-29, 0, 28, 1.4]] : [[-19, 3, 12, T[0]], [-15, 9, 2, T[1]], [-4, 14, -4, T[2]], [9, 15, -1, T[3]], [18, 13, 7, T[4]]],
         }, ball);
     }
 
     // asleep it settles facing the viewer's side of the desk, so the curl and the face always read
-    const flat = cos(pose.yaw) >= 0 ? .2 : PI - .2;
-    const yaw = pose.yaw + nap * wrap(HALF - lerp(1.2, .75, B.curl) * cos(pose.yaw) - pose.yaw) + ball * wrap(flat - pose.yaw);
+    const yaw = pose.yaw + nap * wrap(HALF - lerp(1.2, .75, B.curl) * cos(pose.yaw) - pose.yaw);
     cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
+    const over = ball > 0 ? pose.over ?? 0 : 0;
+    tc = cos(over); ts = sin(over);
 
     air = (24 * sin(PI * hop) + (goat ? 20 : 25) * sin(PI * jump) + (B.flow ? 6 : 17) * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
     const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * (1 - skid) * lerp(lerp(1.6, 4.2, max(prance, .5 * trot)) * (1 - .7 * sneak) * sin(2 * ph + .6) + 2 * prance - 3 * weary, lerp(6, B.flow ? 7 : 13, bound) * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
@@ -520,12 +526,17 @@ export function drawCat(cr_, pose, coat) {
     // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
     const hw = yaw + (pose.headYaw * .87 + ringed * .5) * (1 - nap) * (1 - down * .6);
     const hyaw = hw + (B.face - .35 * nap + (B.asleep ?? 0) * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
-    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 - .22 * lag + .2 * st - .42 * hit - .5 * butt + .2 * wind * lerp(1, blow, -.4) + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
+    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 - .22 * lag + .2 * st - .42 * hit - .5 * butt - .55 * ball + .2 * wind * lerp(1, blow, -.4) + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
     const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + (.1 * prance + .07 * weary) * sin(ph) + (wipe * .22 + pose.tilt * .4) * (pose.swatSide >= 0 ? 1 : -1);
     const H = placeOn(K.head[0] * longer + mv * run * 2 * cos(ph) + lean + lag * 17, K.head[1] + pose.headYaw * 3 - bend * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2 - 3 * abs(lag));
     const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
     const wdir = (f, s, u) => {        // head-local direction to screen
-        const F = f * c1 - u * s1, V = f * s1 + u * c1, S = s * c2 - V * s2, U = s * s2 + V * c2, Y = F * s3 + S * c3;
+        let F = f * c1 - u * s1, V = f * s1 + u * c1, S = s * c2 - V * s2, U = s * s2 + V * c2;
+        if (over) {                    // along with the body: into its frame, over, and back
+            const c = cos(hyaw - yaw), d = sin(hyaw - yaw), a = F * c - S * d, b = F * d + S * c, A = a * tc + U * ts;
+            U = U * tc - a * ts; F = A * c + b * d; S = b * c - A * d;
+        }
+        const Y = F * s3 + S * c3;
         return [F * c3 - S * s3, Y * SE - U * CE, Y * CE + U * SE];
     };
     const HF = wdir(1, 0, 0), HS = wdir(0, 1, 0), HU = wdir(0, 0, 1);
@@ -537,7 +548,7 @@ export function drawCat(cr_, pose, coat) {
     const headPath = (e = 0, ox = 0, oy = 0) => { blob(headE, e, 1, ox, oy); blob(muzE, e, 2, ox, oy); };
 
     // --- ears: a cone from an oval base to a rounded tip, plus the hollow on its front face ---
-    const earBack = clamp(clamp(-pose.ears) + nap * .15 + wind * .3), earUp = clamp(pose.ears), side = c3 * c3;
+    const earBack = clamp(.8 * ball + clamp(-pose.ears) + nap * .15 + wind * .3), earUp = clamp(pose.ears), side = c3 * c3;
     const {root: ER, half: EH, tip: ET} = B.ear;
     const ears = goat ? [1, -1].map(s => {
         const P = B.lug.map(([f, q, u, r], i) => { const p = hp(f - 5 * i * earBack, s * (q - 2 * i * earBack), u + (4 * earUp - 5 * earBack + 1.2 * sin(pose.t * 1.6 + s) - 2.5 * lag) * i * .6, r); p[4] = 1; return p; });
@@ -684,8 +695,7 @@ export function drawCat(cr_, pose, coat) {
     }
 
     if (squares) {
-        const turn = ball > 0 ? (pose.over ?? 0) * (cy < 0 ? -1 : 1) : 0, c = cos(turn), s = sin(turn);
-        const to = (x, y) => [(x * c - (y + 25) * s) * (1 + .6 * squish), (x * s + (y + 25) * c - 25) * (1 - squish)];
+        const to = (x, y) => [x * (1 + .6 * squish), y * (1 - squish)];
         const chain = (P, R) => P.map((p, i) => [...to(p[0], p[1]), R[i]]), leg = L => [...chain(L.P, L.R), [...to(L.paw[0], L.paw[1]), B.paw[1]]];
         const up = L => L.over > 0 && L.raise > .2, middle = to(H[0], H[1]);
         const wideAwake = 1 - clamp(pose.blink), shut = max(clamp(pose.blink), smooth(.35, .9, pose.nap), .92 * wash);
@@ -695,14 +705,13 @@ export function drawCat(cr_, pose, coat) {
             body: chain(BP, BR.map(r => r * .92)), tail: chain(TP, tailR),
             far: legs.filter(L => L.near < .5).map(leg), near: legs.filter(L => L.near >= .5 && !up(L)).map(leg), over: legs.filter(up).map(leg),
             tailOver: run1 - run0 > 2.6 ? chain(TP, tailR).slice(Math.ceil(run0 + (run0 ? 0 : 2)), floor(run1) + 1) : [],
-            head: {x: middle[0], y: middle[1], roll: turn + clamp(HS[1] * (sin(hyaw) >= 0 ? -1 : 1) * abs(HS[0]) * .6, -.5, .5) + (down > .5 ? PI * bellyUp : 0), forward: cos(hyaw), side: abs(sin(hyaw)), facing: sin(hyaw)},
+            head: {x: middle[0], y: middle[1], behind: ball > .5 && H[2] < BP[3][2] - 3, roll: ball > .5 ? atan2(HU[0], -HU[1]) : clamp(HS[1] * (sin(hyaw) >= 0 ? -1 : 1) * abs(HS[0]) * .6, -.5, .5) + (down > .5 ? PI * bellyUp : 0), forward: ball > .5 ? HF[0] : cos(hyaw), side: ball > .5 ? abs(HS[0]) : abs(sin(hyaw)), facing: ball > .5 ? HF[2] : sin(hyaw)},
             face: {blink: shut, happy: happy > .5, angry: angry > .5, wide: wideAwake > .5 && max(startled, wild) > .4, dizzy: dizzy > .5, mouth: max(clamp(pose.mouth), .5 * onBack), weary: weary > .5},
             book: nap > .6 && !dangle && !aloft,
         }, coat);
         cr.restore();
         return;
     }
-    if (ball > 0) { cr.translate(0, -25); cr.rotate((pose.over ?? 0) * (cy < 0 ? -1 : 1)); cr.translate(0, 25); }
     // going head over heels, those horns reach a long way
     if (goat && (ball || down)) { const k = 1 - .2 * max(ball, down); cr.scale(k, k); }
     // it keeps its volume: flatter is wider
@@ -765,6 +774,7 @@ export function drawCat(cr_, pose, coat) {
             if (v > .1) { trace([T.on(1, x, -.35), T.on(1, x, .02), T.on(.86, x, .42)]); stroke(goat ? mix(HOOF, line, .5) : line, 1.5, a * smooth(.1, .4, v)); }
         }
     };
+    const paintBody = () => {
     paintTail(0, NT, false);
     headPath(LW); contour();
     for (const L of legs) if (L.near < 1) paintLeg(L, false, 0);
@@ -792,6 +802,8 @@ export function drawCat(cr_, pose, coat) {
     }
     for (const L of legs) if (L.near > 0) paintLeg(L, true, (1 - L.near) * (L.P.length - 1.5));
 
+    };
+    const paintHead = () => {
     // ears and head; an ear whose root faces the viewer sits on the head, the other peeks out from behind
     const paintEar = e => {
         const c = pattern === 'siamese' ? mark : pattern === 'calico' ? (e.s > 0 ? mark : belly) : base;
@@ -901,9 +913,12 @@ export function drawCat(cr_, pose, coat) {
             stroke(pal.mouth, 1.5);
         }
     }
+    };
+    // Head over heels the head goes under the body and comes up again behind it.
+    if (over && H[2] < BP[3][2]) { paintHead(); paintBody(); } else { paintBody(); paintHead(); }
     // the few soft lines a plain cat has
     if (coat.plain) {
-        const g = cy < 0 ? -1 : 1, side = smooth(.2, .6, abs(cy)) * (1 - down), soft = (P, a) => { if (a > .02) { trace(P); stroke(line, 1.2, a); } };
+        const g = cy < 0 ? -1 : 1, side = smooth(.2, .6, abs(cy)) * (1 - down) * (1 - ball), soft = (P, a) => { if (a > .02) { trace(P); stroke(line, 1.2, a); } };
         const lying = max(loaf, nap), hip = max(lying, play, WRAP ? sit : 0), h = K.hhip, P = [], Q = [];
         for (let i = 0; i <= 10; i++) { const a = lerp(1.75, -.35, i / 10); P.push(place(h[0] + 13 * cos(a), 20 * g, h[2] + 4 + 14 * sin(a))); }
         soft(P, side * hip);
@@ -915,6 +930,7 @@ export function drawCat(cr_, pose, coat) {
     }
     // a raised paw comes in front of the face, paw first
     for (const L of legs) if (L.over > 0 && L.raise > .2) paintLeg(L, true, lerp(L.P.length - 2.4, 1.6, smooth(.2, .7, L.raise)), L.over);
-    for (const [a, b] of runs) paintTail(a, b, true);
+    if (ball < .5) for (const [a, b] of runs) paintTail(a, b, true);
+    else if (TP[7][2] > BP[3][2] + 6) paintTail(3, NT, true);
     cr.restore();
 }
