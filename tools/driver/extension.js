@@ -257,6 +257,8 @@ export default class Driver extends Extension {
             await sleep(1500);
             await shot('h-shadow');
             const brain = overlay()._brain;
+            for (let i = 0; i < 100 && pose().sit < 1; i++) // it strolls round the dot first
+                await sleep(50);
             brain._groom = 0;
             brain._still = 3;
             brain._nextGroom = 0;
