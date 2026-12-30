@@ -270,7 +270,7 @@ const PLUSH = {
     camera: [.829, .559], face: .7,
 };
 // Slim, long in the leg and seen from lower down; one black shape with a soft neck.
-const TAPER = [8.4, 6.2, 5, 4, 3.1];
+const TAPER = [8.4, 5.6, 4.3, 3.4, 2.6];
 const slim = (P, rise = 0) => {
     const o = {tail: P.tail.map(([f, s, u], i) => [f, s, u + rise, TAPER[i]])};
     if (P.body) {
@@ -285,11 +285,11 @@ const SLEEK = {
     poses: {
         // one line from the rump up to the ears, on short soft legs, and the tail a single sweep
         STAND: {
-            body: [[-24, 0, 38, 20], [-9, 0, 39, 19.5], [8, 0, 44, 19], [18, 0, 56, 15.5]], head: [24, 0, 76],
-            fhip: [12, 8, 34], hhip: [-23, 8, 33], fpaw: [14, 7.5, 0], hpaw: [-25, 8.5, 0],
-            tail: tail([-35, 0, 47], [-49, 0, 54], [-57, 1, 69], [-57, 3, 85], [-49, 5, 99]),
+            body: [[-24, 0, 33, 20], [-9, 0, 34, 19], [8, 0, 39, 19.5], [17, 0, 53, 16.5]], head: [22, 0, 74],
+            fhip: [11, 7.5, 27], hhip: [-23, 8, 26], fpaw: [13, 7, 0], hpaw: [-25, 8, 0],
+            tail: tail([-36, 0, 42], [-50, 0, 49], [-57, 1, 65], [-56, 3, 82], [-50, 5, 97]),
         },
-        RUN: {...slim(RUN, 4), tail: tail([-42, 0, 45], [-56, 0, 49], [-69, 0, 57], [-79, 0, 68], [-85, 0, 81])}, CROUCH: slim(CROUCH, 1), LEAP: slim(LEAP, 5), SKID: slim(SKID, 4), HAUL: slim(HAUL, 3), FLAG: slim(FLAG, 0),
+        RUN: {...slim(RUN, 0), tail: tail([-40, 0, 43], [-52, 0, 47], [-63, 0, 51], [-72, 0, 57], [-79, 0, 65])}, CROUCH: slim(CROUCH, 1), LEAP: slim(LEAP, 5), SKID: slim(SKID, 4), HAUL: slim(HAUL, 3), FLAG: slim(FLAG, 0),
         SIT: {
             body: [[-10, 0, 23, 24.5], [-6, 0, 33, 22], [-1, 0, 47, 17], [3, 0, 58, 13.5]], head: [7, 0, 79],
             fhip: [6, 6, 38], hhip: [-7, 9, 17], fpaw: [12, 5.5, 0], hpaw: [5, 12.5, 0],
@@ -311,15 +311,16 @@ const SLEEK = {
         STRETCH: {...slim(STRETCH, 4), tail: tail([-34, 0, 62], [-42, 0, 74], [-44, 1, 90], [-41, 2, 105], [-46, 3, 117])},
         ROLL: (P => ({...P, body: P.body.map(([f, s, u, r]) => [f, s, u - 3.5, r]), head: [32, 0, 22]}))(slim(ROLL)),
     },
-    skull: [23, 26, 22.5], muzzle: [8, 7.5, 7], snout: [14, -9.5], cheek: [4, 10.5, -3], jowl: [13.5, 14.2, 12.5],
+    skull: [21.5, 23.5, 22], muzzle: [8, 7.5, 7], snout: [13, -9], cheek: [3, 9, -4], jowl: [13, 13.4, 13],
     eye: [.43, -.12, .3, .35],
-    ear: {root: [13.5, 11, 12, 13], half: [12, 12, -4.5], tip: [18.5, 13.5, 42, 44.5], depth: 7.5, point: 2.1, cheek: [0, 14.5, 0, 11]},
-    fore: [10.5, 7.6, 6], hind: [14.5, 9.2, 6.2], haunch: [14.5, 9.5], paw: [7.4, 6.1, 5.2],
+    ear: {root: [12, 10, 11, 12], half: [11.4, 11.4, -4.5], tip: [16.5, 12.5, 43, 45.5], depth: 7.5, point: 2.1, cheek: [0, 12.6, 0, 10.6]},
+    fore: [12, 9.4, 6.2], hind: [16, 11, 6.6], haunch: [15, 10], paw: [7, 6, 4.8],
     raise: [60, 46, 96, 58, 46, 99],        // right up beside its ears: this far ahead seen from the side, this far out seen from the front
+    reach: [39, 34],                        // how far ahead it hits: standing, then sitting
     swing: 2.4,                             // rears up for it, and throws its weight behind the blow
     curl: 0,
-    neck: [12, 14, 19],                     // joins head and body in one line
-    flow: 1,                                // its whole body runs, not just the legs
+    neck: [14, 16, 19],                     // joins head and body in one line
+    flow: 1.7,                                // its whole body runs, not just the legs
     camera: [.914, .406],                   // 24 degrees
     face: 1.02,                             // how far the face turns out to you
     awake: true,                            // stretches with its eyes open
@@ -404,8 +405,8 @@ export function drawCat(cr_, pose, coat) {
     const yaw = pose.yaw + nap * wrap(HALF - lerp(1.2, .75, B.curl) * cos(pose.yaw) - pose.yaw);
     cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
 
-    air = (24 * sin(PI * hop) + 25 * sin(PI * jump) + 17 * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
-    const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * (1 - skid) * lerp(lerp(1.6, 4.2, max(prance, .5 * trot)) * (1 - .7 * sneak) * sin(2 * ph + .6) + 2 * prance - 3 * weary, lerp(6, 13, bound) * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
+    air = (24 * sin(PI * hop) + 25 * sin(PI * jump) + (B.flow ? 6 : 17) * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
+    const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * (1 - skid) * lerp(lerp(1.6, 4.2, max(prance, .5 * trot)) * (1 - .7 * sneak) * sin(2 * ph + .6) + 2 * prance - 3 * weary, lerp(6, B.flow ? 7 : 13, bound) * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
     const blow = B.swing ?? 1;
     const pitch = mv * run * (1 - skid) * lerp(7, 12, bound) * sin(ph) - 13 * hit * lerp(1, blow, .25) + 9 * wind * blow + both * (9 * wind - 1 * hit) + heave, lean = 12 * hit * lerp(1, blow, .4) - 8 * wind * lerp(1, blow, .5) - 1.5 * heave;
     const body = spline(K.body, 7).map(([f, s, u, r]) => {
@@ -473,7 +474,7 @@ export function drawCat(cr_, pose, coat) {
                 R[0] *= lerp(1, .3, turned) * max(same, 1 - smooth(.2, .5, turned));
                 R[1] *= lerp(.35, 1, smooth(.1, .6, turned));
             }
-            const G = [(lerp(53, 47, sit) - 8 * pose.miss) * (1 + abs(sy) * (.559 / SE - 1)), s * (7 + 25 * pose.miss), 0];
+            const G = [(lerp(B.reach?.[0] ?? 53, B.reach?.[1] ?? 47, sit) - 8 * pose.miss) * (1 + abs(sy) * (.559 / SE - 1)), s * (7 + 25 * pose.miss), 0];
             for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * out * (1 - raise));
             p[2] += live * back * 9;
             raise *= live; L.lift += 14 * raise;
@@ -511,7 +512,7 @@ export function drawCat(cr_, pose, coat) {
     const TS = spline(K.tail.map(([f, s, u, r], i) => {
         const e = (i / 4) ** 1.3 * (1 - .85 * nap) * (1 - .6 * sit);
         // it streams behind, every joint a little later than the one before
-        return [f * longer + lag * i * i * 1.5, s * near + trail(f) - bend * 26 * e + tw * 20 * e, u - abs(lag) * i * i * .7 + bob * (1 - i / 5) * (1 - sit) + (mv * run * 6 + 9 * flow) * sin(ph - i * .6) * i / 4, r];
+        return [f * lerp(longer, 1, i / 5) + lag * i * i * 1.5, s * near + trail(f) - bend * 26 * e + tw * 20 * e, u - abs(lag) * i * i * .7 + bob * (1 - i / 5) * (1 - sit) + (mv * run * 6 + 9 * flow) * sin(ph - i * .6) * i / 4, r];
     }), NT), TR = TS.map((q, i) => q[3] * (1 + .6 * max(startled, .7 * wild) * smooth(0, 4, i)));   // a fright puffs the tail
     // the tail stays on the ground while the body rolls, so it follows the roll only at its root
     const TP = TS.map((q, i) => {

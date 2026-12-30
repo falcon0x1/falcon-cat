@@ -55,8 +55,8 @@ for (const [tx, ty] of [[3800, 2100], [60, 480], [1500, 900], [2500, 40]]) { con
   for (let i = 0; i < 200; i++) { c.run(1 / 60, () => [800 - i * 2, 500]); if (i > 60) worst = Math.min(worst, gap(c)); }
   ok(worst > .3, `gets out of the way when the dot moves slowly through it (closest ${worst.toFixed(2)})`); }
 { const c = make(); c.run(.8); ok(c.b.pose.sit === 0, 'still standing after 0.8 s'); c.run(1.4); ok(c.b.pose.sit === 1, 'sits after about 2 s');
-  ok(c.b.fps === 30, 'idles at 30 fps'); c.run(9.3); ok(c.b.pose.loaf === 1 && c.b.pose.nap === 0, 'tucks its paws in first'); c.run(4.2); ok(c.b.pose.nap === 1 && c.b.pose.blink === 1, 'asleep after about 15 s'); ok(c.sounds.join() === 'purr', 'purrs once'); ok(c.b.fps === 15, 'sleeps at 15 fps');
-  ok(!c.b.dormant, 'not dormant yet'); c.run(46); ok(c.b.dormant && c.b.fps === 0, 'dormant after a long sleep'); ok(c.b.snoring === 1, 'Zs showing');
+  ok(c.b.fps === 15, 'idles at 15 fps'); c.run(9.3); ok(c.b.pose.loaf === 1 && c.b.pose.nap === 0, 'tucks its paws in first'); c.run(4.2); ok(c.b.pose.nap === 1 && c.b.pose.blink === 1, 'asleep after about 15 s'); ok(c.sounds.join() === 'purr', 'purrs once'); ok(c.b.fps === 8, 'sleeps at 8 fps');
+  ok(!c.b.dormant, 'not dormant yet'); { const t = c.b.pose.t; for (let i = 0; i < 8; i++) c.b.step(1 / 8, c.b._px, c.b._py); ok(Math.abs(c.b.pose.t - t - 1) < .01, 'time does not slow down when it is drawn less often'); } c.run(11); ok(c.b.dormant && c.b.fps === 0, 'dormant after a long sleep'); ok(c.b.snoring === 1, 'Zs showing');
   c.run(.5, t => [800 + t * 20, 500]); ok(c.b.pose.nap === 0 && c.b.pose.stretch > 0 && c.sounds.at(-1) === 'chirp', 'wakes with a stretch on a small nudge');
   c.run(3); ok(c.b.pose.stretch === 0 && !c.b.dormant, 'finishes the stretch'); }
 { const c = make(); c.run(30); c.run(1.2, t => [800 + Math.min(1, t * 4) * 900, 500]); ok(gap(c) < 1.6, `wakes and chases a fast move (gap ${gap(c).toFixed(2)})`); }

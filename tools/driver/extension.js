@@ -794,6 +794,44 @@ export default class Driver extends Extension {
             await shot('m-speed');
         };
 
+        // What it costs the battery: the processor time of the whole shell in each state, drawing on the CPU here.
+        scenarios.power = async () => {
+            const cpu = () => {
+                const [, bytes] = GLib.file_get_contents('/proc/self/stat');
+                const f = new TextDecoder().decode(bytes).split(') ')[1].split(' ');
+                return (Number(f[11]) + Number(f[12])) / 100;
+            };
+            const state = async (name, secs, during = () => sleep(secs * 1000)) => {
+                const t = now(), c = cpu(), steps = countSteps();
+                await during();
+                const used = (cpu() - c) / ((now() - t) / 1e6) * 100;
+                say(`ok   ${name.padEnd(26)} ${used.toFixed(1).padStart(5)} % of a core, ${(steps() / ((now() - t) / 1e6)).toFixed(0)} steps/s`);
+                return used;
+            };
+            const walk = async () => {
+                for (let i = 0; i < 6; i++)
+                    await move(i % 2 ? 400 : 1200, 300 + 60 * i, 900);
+            };
+            const brain = overlay()._brain;
+            brain.setSurprises([], 'calm');
+            overlay().setHidden('test', true);
+            await sleep(500);
+            await state('no cat, pointer still', 3);
+            await state('no cat, pointer moving', 0, walk);
+            overlay().setHidden('test', false);
+            await state('cat, pointer moving', 0, walk);
+            await sleep(2500);
+            brain._toy = false; // only sitting: no game with the dot now, which is drawn at full speed
+            const sitting = await state('sitting', 4);
+            brain._still = 12.5;
+            await sleep(2500);
+            await state('asleep', 4);
+            brain._slept = 100;
+            await sleep(400);
+            const frozen = await state('fast asleep', 3);
+            ok(frozen < sitting / 3, 'costs next to nothing once fast asleep');
+        };
+
         await scenarios[SCENARIO]();
         say('DONE');
     }

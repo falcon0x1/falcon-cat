@@ -17,10 +17,11 @@ export const STANDOFF_U = {side: 78, toward: 44, away: 122};
 const SIT_AFTER = 1.1;       // seconds without moving
 const LOAF_AFTER = 7;        // paws in
 const NAP_AFTER = 13;
-const DORMANT_AFTER = 45;    // seconds asleep before the picture freezes, to save power
+const DORMANT_AFTER = 10;    // seconds asleep before the picture freezes, to save power
 const STRETCH_IF_SLEPT = 5;
 const FOLLOW_RATE = 8.5;     // 1/s, how eagerly it closes the gap
 const MAX_SPEED = 5600;      // px/s
+const LITHE = {follow: 19, off: 24, side: 0.74, strollAfter: 0.3, stroll: 2.6}; // a lithe cat keeps right up with the dot, stands closer, and strolls round it when it stops
 const MAX_POINTER_SPEED = 3000;
 const SWAT_TIME = 0.42, BIG_SWAT_TIME = 0.54, ROLL_TIME = 1.7, STRETCH_TIME = 1.4, MEOW_TIME = 0.55, BLINK_TIME = 0.17;
 const SWAT_HIT = 0.4;        // the paw is on the ground here; it stays while the button is held
@@ -86,6 +87,8 @@ export class CatBrain {
         this._winged = false;
         this._funny = true;
         this._lithe = false;
+        this._stroll = null;
+        this._mayStroll = false;
         this._climbs = true;
         this._window = null;
         this._home = this._watch = null;
@@ -334,14 +337,14 @@ export class CatBrain {
         if (this.dormant)
             return 0;
         if (this._nap > 0.98)
-            return 15;
+            return 8;
         const busy = this._walking || this._moving > 0.01 || this._still < 0.4 ||
             this._swat || this._roll || this._stretch || this._meow || this._spin || this._dizzy ||
             this._shakeOff || this._happy || this._hop || this._skid || this._crouch || this._burst || this._dust || this._lift || this._chasing ||
             this._reach > 0 && this._reach < 1 || this._jump || this._tired || this._puzzled || this._angry || this._word.age || this._wobble || this._pinned ||
             this._tug || this._over || this._fly || this._dangle > 0 && this._dangle < 1;
         const swaying = this._aloft || [this._soft.lean, this._soft.bend, this._soft.squish].some(o => Math.abs(o.at) + Math.abs(o.v) / 15 > 0.02);
-        return busy || swaying ? Infinity : 30;
+        return busy || swaying ? Infinity : 15;
     }
 
     press() {
@@ -455,8 +458,15 @@ export class CatBrain {
      * @param {number} py - dot position
      */
     step(dt, px, py) {
-        // After a stall (or a dormant spell) carry on from where we were.
-        dt = clamp(dt, 0.001, 0.05);
+        // After a stall (or a dormant spell) carry on from where we were. At rest it is drawn less often
+        // than its motion can be worked out in one go.
+        dt = clamp(dt, 0.001, 0.15);
+        const n = Math.ceil(dt / 0.05 - 1e-6), x = this._px, y = this._py;
+        for (let i = 1; i <= n; i++)
+            this._advance(dt / n, x + (px - x) * i / n, y + (py - y) * i / n);
+    }
+
+    _advance(dt, px, py) {
         this._t += dt;
         if (this._home) {
             // To the rest of it, the pointer lies still in front of the place where it sits.
@@ -775,6 +785,11 @@ export class CatBrain {
         const ul = gap || 1, wl = Math.hypot(wx, wy) || 1;
         ux = ux / ul * (1 - follow) + wx / wl * follow;
         uy = uy / ul * (1 - follow) + wy / wl * follow;
+        this._strollRound(dt, speed);
+        if (this._stroll !== null) {
+            ux = Math.cos(this._stroll);
+            uy = Math.sin(this._stroll);
+        }
         const l = Math.hypot(ux, uy);
         if (l < 1e-3) {
             ux = 1;
@@ -784,8 +799,9 @@ export class CatBrain {
             uy /= l;
         }
 
-        const goalX = this._perch ? this._perch.x : this._errand ? this._errand.x : this._px - ux * STANDOFF_U.side * k;
-        const goalY = this._perch ? this._perch.y : this._errand ? this._errand.y : this._py - uy * (uy > 0 ? STANDOFF_U.toward : STANDOFF_U.away) * k;
+        const near = this._lithe ? LITHE.side : 1;
+        const goalX = this._perch ? this._perch.x : this._errand ? this._errand.x : this._px - ux * STANDOFF_U.side * near * k;
+        const goalY = this._perch ? this._perch.y : this._errand ? this._errand.y : this._py - uy * (uy > 0 ? STANDOFF_U.toward : STANDOFF_U.away) * near * k;
         const ex = goalX - this.x, ey = goalY - this.y;
         const left = Math.hypot(ex, ey);
 
@@ -805,9 +821,9 @@ export class CatBrain {
             this._walking = left > this._errand.near * k;
         else if (this._petLeft)
             this._walking = false;
-        else if (!this._walking && (gap < 0.8 || gap > 1.3))
+        else if (!this._walking && (gap < 0.8 * near || gap > 1.3 * near || this._stroll !== null))
             this._walking = true;
-        else if (this._walking && left < 1.5 * k && speed < 40)
+        else if (this._walking && left < 1.5 * k && speed < 40 && this._stroll === null)
             this._walking = false;
 
         // It has to get up first, and it does not walk on its back.
@@ -815,12 +831,12 @@ export class CatBrain {
             (this._silly ? 0 : 1) * (this._stretch && gap < 2 ? 0 : 1);
         let vx = 0, vy = 0;
         if (this._walking && left > 0) {
-            const v = Math.min(this._perch ? (this._perch.speed ?? PERCH_SPEED_U) * k : this._errand ? this._errand.speed * k : MAX_SPEED, left * FOLLOW_RATE) * free;
+            const v = Math.min(this._perch ? (this._perch.speed ?? PERCH_SPEED_U) * k : this._errand ? this._errand.speed * k : MAX_SPEED, left * (this._lithe && !this._perch && !this._errand ? LITHE.follow : FOLLOW_RATE)) * free;
             vx = ex / left * v;
             vy = ey / left * v;
         }
         // Speeds up like an animal but brakes at once, or it would overrun the dot.
-        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe || this._winged ? 7.5 : 12 : this._lithe ? 26 : 50;
+        const grip = Math.hypot(vx, vy) > Math.hypot(this._vx, this._vy) ? this._lithe ? LITHE.off : this._winged ? 7.5 : 12 : this._lithe ? 30 : 50;
         this._vx = ease(this._vx, vx, grip, dt);
         this._vy = ease(this._vy, vy, grip, dt);
         this.x += this._vx * dt;
@@ -835,7 +851,7 @@ export class CatBrain {
         const groundU = Math.hypot(this._vx, this._vy / GROUND) / k;
         // The last stretch of a gallop is a leap.
         this._sinceHop += dt;
-        if (!this._hop && !this._skid && this._walking && this._rush > 0.6 && !this._errand && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
+        if (!this._hop && !this._skid && this._walking && this._rush > 0.6 && !this._errand && !this._lithe && this._sinceHop > HOP_COOLDOWN && left > 50 * k && left < 170 * k) {
             // Every other time it brakes instead, a little too late. Wings always brake.
             if (this._skidNext || this._winged)
                 this._skid = this._dust = 0.001;
@@ -857,6 +873,28 @@ export class CatBrain {
         const pace = Math.min(groundU / strideU, this._lithe ? 2.7 : 2.6 + 1.2 * this._run);
         this._stride += (Math.sign(heading) * pace + pep) * dt;
         this._stride -= Math.floor(this._stride);
+    }
+
+    // It comes to a halt behind the dot, then walks round the far side of it to sit on the other hand,
+    // where it looks back at the way it came. `_stroll` is the direction from the cat to the dot.
+    _strollRound(dt, speed) {
+        if (!this._lithe || this._perch || this._errand || this._mood || this._held || this._swat || this._silly || this._still < 0.05) {
+            this._stroll = null;
+            if (this._lithe && this._rush > 0.6 && speed > 400)
+                this._mayStroll = true;
+            return;
+        }
+        if (this._stroll === null) {
+            if (!this._mayStroll || this._still < LITHE.strollAfter || this._walking && speed > 40)
+                return;
+            this._mayStroll = false;
+            const [ux, uy] = this._inStandoffs(this._px - this.x, this._py - this.y);
+            this._stroll = Math.atan2(uy, ux);
+            this._strollTo = ux > 0 ? Math.PI - 0.35 : 0.35;
+        }
+        this._stroll = toward(this._stroll, this._strollTo, LITHE.stroll * dt);
+        if (this._stroll === this._strollTo && Math.hypot(this._vx, this._vy) < 60 * this._k)
+            this._stroll = null;
     }
 
     _chooseGait(dt, groundU) {
