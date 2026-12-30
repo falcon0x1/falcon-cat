@@ -6,17 +6,20 @@ use std::{
 
 use serde::Serialize;
 use tauri::{
-    ipc::{InvokeBody, Request},
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
 
+#[cfg(windows)]
+use tauri::ipc::{InvokeBody, Request};
+
 use crate::{cursors, desktop};
 
 // Tauri's own switches, plus: draw even when Windows thinks nobody can see the page, and
 // let the cat meow before anybody has clicked on it.
+#[cfg(windows)]
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
      --autoplay-policy=no-user-gesture-required";
 
@@ -37,7 +40,17 @@ fn desktop_origin() -> (i32, i32) {
     (area.x, area.y)
 }
 
+/// On a Mac the page draws the pointers itself; the real one is hidden while it does.
+#[tauri::command]
+fn draw_pointers(on: bool) {
+    #[cfg(target_os = "macos")]
+    cursors::draw(on);
+    #[cfg(windows)]
+    let _ = on;
+}
+
 /// Four little-endian numbers (pointer, width, height, hotspot) and then RGBA pixels.
+#[cfg(windows)]
 #[tauri::command]
 fn set_cursor(request: Request<'_>) -> Result<(), String> {
     let InvokeBody::Raw(bytes) = request.body() else {
@@ -74,6 +87,18 @@ struct Seat {
     room: i32,
 }
 
+/// What only the browser of Windows wants to know.
+#[cfg(not(windows))]
+fn for_browser<'a, M: Manager<tauri::Wry>>(window: WebviewWindowBuilder<'a, tauri::Wry, M>) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    window
+}
+
+#[cfg(windows)]
+fn for_browser<'a, M: Manager<tauri::Wry>>(window: WebviewWindowBuilder<'a, tauri::Wry, M>) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    window.additional_browser_args(&browser_args())
+}
+
+#[cfg(windows)]
 fn browser_args() -> String {
     // For test/inspect.mjs, which needs `--remote-debugging-port`.
     let extra = std::env::var("FALCON_CAT_BROWSER_ARGS").unwrap_or_default();
@@ -137,14 +162,13 @@ fn open_panel(app: AppHandle) {
     thread::spawn(move || {
         let result = match app.get_webview_window("panel") {
             Some(panel) => show_panel(&panel),
-            None => WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App("panel.html".into()))
+            None => for_browser(WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App("panel.html".into())))
                 .title("Falcon Cat settings")
                 .inner_size(PANEL.width, PANEL.height)
                 .decorations(false)
                 .resizable(false)
                 .skip_taskbar(true)
                 .visible(false)
-                .additional_browser_args(&browser_args())
                 .build()
                 .map(|panel| {
                     let app = app.clone();
@@ -177,8 +201,13 @@ fn hide_panel(app: AppHandle) {
 #[tauri::command]
 fn hide_in_pictures(app: AppHandle, hidden: bool) -> Result<(), String> {
     let cat = app.get_webview_window("cat").ok_or("no cat")?;
-    let handle = cat.hwnd().map_err(|error| error.to_string())?.0 as isize;
-    desktop::hide_in_pictures(handle, hidden).then_some(()).ok_or_else(|| "Windows refused".into())
+    #[cfg(windows)]
+    let cat = cat.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    #[cfg(windows)]
+    let done = desktop::hide_in_pictures(cat, hidden);
+    #[cfg(target_os = "macos")]
+    let done = desktop::hide_in_pictures(&cat, hidden);
+    done.then_some(()).ok_or_else(|| "the system refused".into())
 }
 
 #[tauri::command]
@@ -186,9 +215,25 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+/// Control+Option+K shows or hides the cat.
+#[cfg(target_os = "macos")]
+fn shortcut() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    use tauri_plugin_global_shortcut::{Builder, ShortcutState};
+    let keys = Builder::new().with_shortcut("ctrl+alt+k").expect("a good shortcut");
+    keys.with_handler(|app, _, event| {
+        if event.state == ShortcutState::Pressed {
+            let _ = app.emit("hotkey", ());
+        }
+    })
+    .build()
+}
+
 pub fn run() {
     let mouse = Arc::new(desktop::Mouse::default());
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(shortcut());
+    let app = builder
         // Two cats would fight over the pointer.
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::Builder::new().build())
@@ -198,6 +243,8 @@ pub fn run() {
             read_pointer,
             sleep,
             desktop_origin,
+            draw_pointers,
+            #[cfg(windows)]
             set_cursor,
             restore_cursors,
             open_panel,
@@ -208,7 +255,13 @@ pub fn run() {
         ])
         .setup(move |app| {
             cursors::restore();
+            #[cfg(windows)]
             cursors::start_guard();
+            #[cfg(target_os = "macos")]
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory); // not in the Dock
+                cursors::allow_in_background();
+            }
 
             // The page replaces this menu. It opens with the right button; the left one opens the panel.
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -233,7 +286,7 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            let window = WebviewWindowBuilder::new(app, "cat", WebviewUrl::default())
+            let window = for_browser(WebviewWindowBuilder::new(app, "cat", WebviewUrl::default()))
                 .title("Falcon Cat")
                 .transparent(true)
                 .decorations(false)
@@ -244,14 +297,22 @@ pub fn run() {
                 .focused(false)
                 .focusable(false)
                 .visible(false)
-                .additional_browser_args(&browser_args())
                 .build()?;
             window.set_ignore_cursor_events(true)?;
-            let handle = window.hwnd()?.0 as isize;
-            desktop::prepare(handle);
-            desktop::listen_for_hotkey(app.handle().clone());
-            desktop::listen_for_wheel();
-            desktop::watch(app.handle().clone(), mouse, handle);
+            #[cfg(windows)]
+            {
+                let handle = window.hwnd()?.0 as isize;
+                desktop::prepare(handle);
+                desktop::listen_for_hotkey(app.handle().clone());
+                desktop::listen_for_wheel();
+                desktop::watch(app.handle().clone(), mouse, handle);
+            }
+            #[cfg(target_os = "macos")]
+            {
+                desktop::prepare(&window);
+                desktop::listen_for_wheel();
+                desktop::watch(app.handle().clone(), mouse);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

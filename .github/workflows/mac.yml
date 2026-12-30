@@ -1,0 +1,49 @@
+name: Mac
+
+on:
+  push:
+    branches: ['**']
+    paths: ['windows/**', 'falcon-cat@local/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            windows/src-tauri/target
+          key: mac-${{ hashFiles('windows/src-tauri/Cargo.lock') }}
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci
+      # One app for both kinds of Mac.
+      - run: npm run build -- --target universal-apple-darwin
+      - name: Start it and look at the screen
+        run: |
+          mkdir -p test/out
+          swiftc -O test/smoke.swift -o /tmp/smoke
+          /tmp/smoke "$PWD/src-tauri/target/universal-apple-darwin/release/bundle/macos/Falcon Cat.app" "$PWD/test/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screenshots
+          path: windows/test/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Falcon-Cat-Mac
+          path: windows/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error

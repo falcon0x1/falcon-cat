@@ -1,13 +1,20 @@
-// Falcon Cat for Windows. The cat lives in the web page (../../src); this is its body:
+// Falcon Cat for Windows and macOS. The cat lives in the web page (../../src); this is its body:
 // a see-through window over the whole desktop, the mouse, and the system's pointers.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod app;
-#[cfg(windows)]
+#[cfg_attr(target_os = "macos", path = "cursors_mac.rs")]
+#[cfg(any(windows, target_os = "macos"))]
 mod cursors;
-#[cfg(windows)]
+#[cfg_attr(target_os = "macos", path = "desktop_mac.rs")]
+#[cfg(any(windows, target_os = "macos"))]
 mod desktop;
+
+#[cfg(target_os = "macos")]
+fn main() {
+    app::run();
+}
 
 #[cfg(windows)]
 fn main() {
@@ -25,7 +32,7 @@ fn main() {
     app::run();
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("This is the Windows version. On GNOME, use install.sh instead.");
+    eprintln!("This is the version for Windows and macOS. On GNOME, use install.sh instead.");
 }

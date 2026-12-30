@@ -14,7 +14,7 @@ const PRESS_TIME = 0.12;  // s, for the dot to shrink while a button is down
 export class Overlay {
     /**
      * @param {HTMLCanvasElement[]} canvases - behind the cat, the cat, in front of it
-     * @param {object} system - what main.js offers: readPointer(), sleep(), setCursor(), restoreCursors()
+     * @param {object} system - what main.js offers: readPointer(), sleep(), setCursor(), restoreCursors(), movePointer()
      * @param {object} settings - see main.js
      * @param {Function} onSound - called with a name from sounds.js
      */
@@ -228,6 +228,7 @@ export class Overlay {
         this._brain.step(dt, px, py);
         const {burst, squash, nudge, pose} = this._brain;
         this._pointer.animate(shape, {press: this._press, burst, squash, nudge, t: pose.t}, now);
+        this._system.movePointer?.(shape, px, py);
 
         const k = this._settings.size / 100;
         this._canvas.style.transform = `translate(${this._brain.x - EXTENT.left * k}px, ${this._brain.y - EXTENT.up * k}px)`;
