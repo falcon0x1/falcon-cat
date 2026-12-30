@@ -18,6 +18,7 @@ import {PROP_EXTENT, drawProp} from './props.js';
 import {EXTENT} from './rig.js';
 import {paintScene} from './scene.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
+import {WorkClock, spell} from './breaks.js';
 import {Wheel} from './wheel.js';
 
 const POP_TIME = 0.14;       // s, for a new pointer shape to appear
@@ -60,7 +61,7 @@ export class Overlay {
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with a name from sounds.js
      */
-    constructor({coat, eyes, outline, dot, pointer, funny, climbs, giddy, rolls, surprises, spirit, size, keepPointer, onSound}) {
+    constructor({coat, eyes, outline, dot, pointer, funny, climbs, giddy, rolls, breaks, surprises, spirit, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
@@ -140,6 +141,8 @@ export class Overlay {
             return Clutter.EVENT_PROPAGATE;
         });
         this._watchWheel(rolls);
+        this._clock = new WorkClock(breaks);
+        this._startClock();
 
         this._shapes = new ShapeLibrary();
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
@@ -156,6 +159,7 @@ export class Overlay {
         this._stopClock();
         global.stage.disconnect(this._scrollId);
         this._watchWheel(false);
+        this._forgetClock();
         this._shapes.cancel();
         this._interface.disconnect(this._themeId);
         this._trackerIds.forEach(id => this._tracker.disconnect(id));
@@ -209,6 +213,48 @@ export class Overlay {
 
     setSurprises(ids, spirit) {
         this._brain.setSurprises(ids, spirit);
+    }
+
+    setBreaks(id) {
+        this._clock.set(id);
+    }
+
+    // A look every five seconds while you are there, and none at all while you are not.
+    _startClock() {
+        this._lookedAt = Date.now();
+        this._clockId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 5, () => {
+            this._lookAtClock();
+            if (!this._clock.away)
+                return GLib.SOURCE_CONTINUE;
+            this._clockId = 0;
+            this._returnId = this._idleMonitor.add_user_active_watch(() => {
+                this._returnId = 0;
+                this._lookAtClock();
+                this._startClock();
+            });
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _lookAtClock(now = Date.now(), idle = this._idleMonitor.get_idletime() / 1000) {
+        const dt = (now - this._lookedAt) / 1000, {display} = global;
+        this._lookedAt = now;
+        const what = this._clock.look(idle, dt, display.get_monitor_in_fullscreen(display.get_current_monitor()));
+        if (!what || this._hiders.size)
+            return;
+        if (what === 'back')
+            this._brain.welcome();
+        else if (this._brain.remind(`${spell(Math.round(this._clock.worked / 60))}!`))
+            this._clock.asked();
+        this._wake();
+    }
+
+    _forgetClock() {
+        if (this._clockId)
+            GLib.source_remove(this._clockId);
+        if (this._returnId)
+            this._idleMonitor.remove_watch(this._returnId);
+        this._clockId = this._returnId = 0;
     }
 
     setGiddy(giddy) {

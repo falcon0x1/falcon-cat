@@ -28,6 +28,12 @@ fn read_pointer(mouse: State<'_, Arc<desktop::Mouse>>) -> desktop::Pointer {
     mouse.read()
 }
 
+/// How long ago anybody touched the mouse or the keyboard.
+#[tauri::command]
+fn idle_seconds() -> f64 {
+    desktop::idle()
+}
+
 /// The page stops asking; it gets a `wake` event on the next input.
 #[tauri::command]
 fn sleep(mouse: State<'_, Arc<desktop::Mouse>>) {
@@ -242,6 +248,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_pointer,
             sleep,
+            idle_seconds,
             desktop_origin,
             draw_pointers,
             #[cfg(windows)]

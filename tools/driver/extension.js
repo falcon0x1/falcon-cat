@@ -673,6 +673,12 @@ export default class Driver extends Extension {
             return [ax + actor.width / 2, ay + actor.height / 2];
         };
         const press1 = async actor => {
+            // On the long page it may be further down.
+            const bar = panel?._more.vadjustment;
+            if (bar && panel._more.contains(actor)) {
+                bar.value += middle(actor)[1] - middle(panel._more)[1];
+                await sleep(60);
+            }
             await move(...middle(actor), 120);
             await sleep(60);
             await click();
@@ -801,6 +807,45 @@ export default class Driver extends Extension {
             await sleep(1200);
             await shot('j-light');
             ok(panel._card.has_style_class_name('light') === (Main.getStyleVariant() === 'light'), 'follows light and dark');
+        };
+
+        // An hour of work in a moment: it asks for a break, and is glad when you are back.
+        scenarios.breaks = async () => {
+            await move(700, 500, 300);
+            await sleep(900);
+            const o = overlay(), brain = o._brain;
+            o._forgetClock(); // this scenario is the clock
+            let t = o._lookedAt;
+            const work = (seconds, idle) => { for (let i = 0; i < seconds; i += 5) o._lookAtClock(t += 5000, idle ?? 1); };
+            work(49 * 60);
+            ok(!brain._strike, 'fifty minutes are not up yet');
+            work(120);
+            work(5, 4);
+            ok(brain._strike > 0, 'asks for a break in the next lull');
+            const said = new Set();
+            let sip = 0;
+            const [x, y] = [brain.x, brain.y];
+            for (let i = 0; i < 9; i++) {
+                await move(700 + 300 * (i % 2), 500, 250);
+                await sleep(250);
+                if (brain.word.age)
+                    said.add(brain.word.text);
+                if (i === 3)
+                    await shot('b-break');
+                sip = Math.max(sip, pose().sip);
+            }
+            ok(sip === 1 && said.has('51 min!') && Math.hypot(brain.x - x, brain.y - y) < 40, `sits down with a coffee and leaves the dot alone (${[...said]})`);
+            for (let i = 0; i < 40 && brain._strike; i++)
+                await sleep(300);
+            o._lookAtClock(t += 5000, 400);
+            ok(o._clock.away && o._clock.worked === 0, 'being away starts it afresh');
+            o._lookAtClock(t += 5000, 0);
+            ok(brain.word.age && brain.word.text === 'Hi!', '  and it says hello');
+            await sleep(400);
+            await shot('b-back');
+            settings.set_string('break-after', 'off');
+            work(3 * 3600);
+            ok(!brain._strike, 'never, if you say so');
         };
 
         // The other animal: it flies, lands, strikes, and sits on things like the cat does.

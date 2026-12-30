@@ -4,7 +4,11 @@ Your mouse pointer becomes a dot, and a small cat, a falcon or a goat chases it 
 installer is not signed: choose **More info**, then **Run anyway**. Then start **Falcon Cat** from the Start menu.
 To update, choose **Quit** in the cat's menu first and install over the old version.
 
-**New in this version:** two goats that strike with their horns and bleat, white Billy and Sinai the ibex; and Pixel, a cat
+**New in this version:** it looks after you. After 50 minutes of work, reading included, it sits down with a coffee, says how
+long you have been at it and leaves the pointer alone for a moment. Choose the time, or never, under **More settings**. It
+only counts in memory: nothing is written down or sent.
+
+New if you come from 0.3.0: two goats that strike with their horns and bleat, white Billy and Sinai the ibex; and Pixel, a cat
 made of squares that wears a hat and sleeps on a book. While something loads, all of them drink an iced coffee or read.
 
 New if you come from 0.2.0: Shadow has a new shape, with a big head, broad ears and a white outline, and keeps right up with

@@ -1,6 +1,6 @@
 [package]
 name = "falcon-cat"
-version = "0.4.0"
+version = "0.5.0"
 description = "A small cat that chases your mouse pointer"
 authors = ["falcon0x1"]
 license-file = "../../LICENSE"
@@ -22,6 +22,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",

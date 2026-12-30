@@ -2,6 +2,7 @@
 // that covers the whole desktop.
 import {Context} from './cairo.js';
 import {CatBrain} from './cat/brain.js';
+import {WorkClock, spell} from './cat/breaks.js';
 import {dress, flies, hoofed, lithe, waits} from './cat/coats.js';
 import {pointerById} from './cat/pointers.js';
 import {PROP_EXTENT, drawProp} from './cat/props.js';
@@ -33,6 +34,10 @@ export class Overlay {
         this._shown = false;
         this._panel = null;
         this._brain = new CatBrain({size: settings.size, onSound});
+        this._clock = new WorkClock(settings.breaks);
+        this._film = false;
+        this._lookedAt = Date.now();
+        setInterval(() => this._lookAtClock().catch(console.error), 5000);
         this.configure(settings);
     }
 
@@ -47,6 +52,8 @@ export class Overlay {
         this._brain.setClimbs(settings.climbs);
         this._brain.setGiddy(settings.giddy);
         this._brain.setRolls(settings.rolls);
+        if (settings.breaks !== this._breaks)
+            this._clock.set(this._breaks = settings.breaks);
         this._brain.setSurprises(settings.surprises, settings.spirit);
         this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
@@ -55,6 +62,19 @@ export class Overlay {
         this._brain.setSize(settings.size);
         this._resize();
         this._settle();
+    }
+
+    async _lookAtClock() {
+        const idle = await this._system.readIdle(), now = Date.now(), dt = (now - this._lookedAt) / 1000;
+        this._lookedAt = now;
+        const what = this._clock.look(idle, dt, this._film);
+        if (!what || this._settings.paused || !this._shown)
+            return;
+        if (what === 'back')
+            this._brain.welcome();
+        else if (this._brain.remind(`${spell(Math.round(this._clock.worked / 60))}!`))
+            this._clock.asked();
+        this.wake();
     }
 
     /** Play a surprise as soon as the pointer rests: a kind from surprises.js, or any. */
@@ -224,6 +244,7 @@ export class Overlay {
         const known = shapeOf(shape);
         this._brain.setMood(known?.kind ?? null, known?.angle);
         this._brain.setWindow(this._windowEdge(window));
+        this._film = !screen;
         this._brain.setArea(this._freeArea(screen));
         this._brain.step(dt, px, py);
         const {burst, squash, nudge, pose} = this._brain;

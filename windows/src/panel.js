@@ -1,5 +1,6 @@
 // The panel that opens from the cat icon by the clock. It keeps nothing itself: main.js sends the
 // settings, and gets told what was pressed. The cat on top of the panel is the real one.
+import {BREAKS} from './cat/breaks.js';
 import {Context} from './cairo.js';
 import {COATS, EYES, OUTLINES, coatById, dress} from './cat/coats.js';
 import {DOTS} from './cat/dot.js';
@@ -91,6 +92,7 @@ $('more').append(
     row('funny', 'Funny clicks', 'Slams, misses and frights', flip('funny')),
     row('giddy', 'Gets dizzy', 'When you shake the mouse', flip('giddy')),
     row('rolls', 'Rolls when you scroll', '', flip('rolls')),
+    several('breaks', 'Break after', 'Reading counts, being away does not', options('breaks', 'Break after', BREAKS)),
     element('h2', {textContent: 'The pointer'}),
     row('keepPointer', 'A dot instead of the arrow', '', flip('keepPointer', true)),
     several('dot', 'Its colour', '', options('dot', 'Colour of the dot', DOTS, 'dot')),

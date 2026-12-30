@@ -18,14 +18,14 @@ use windows_sys::{
             Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
             Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST},
         },
-        System::Threading::GetCurrentProcessId,
+        System::{SystemInformation::GetTickCount, Threading::GetCurrentProcessId},
         UI::{
             Input::{
                 GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RID_INPUT,
                 RIM_TYPEMOUSE,
             },
             Input::KeyboardAndMouse::{
-                GetAsyncKeyState, RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+                GetAsyncKeyState, GetLastInputInfo, RegisterHotKey, LASTINPUTINFO, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
             },
             WindowsAndMessaging::{
                 CreateWindowExW, DispatchMessageW, HWND_MESSAGE, RI_MOUSE_WHEEL, WM_INPUT,
@@ -107,6 +107,17 @@ pub struct Area {
     pub y: i32,
     width: i32,
     height: i32,
+}
+
+/// Seconds since the last touch of mouse or keyboard.
+pub fn idle() -> f64 {
+    unsafe {
+        let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if GetLastInputInfo(&mut last) == 0 {
+            return 0.0;
+        }
+        f64::from(GetTickCount().wrapping_sub(last.dwTime)) / 1000.0
+    }
 }
 
 /// All monitors together, in real pixels.

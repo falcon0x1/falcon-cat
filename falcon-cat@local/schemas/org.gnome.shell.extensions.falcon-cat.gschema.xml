@@ -54,6 +54,10 @@
       <default>true</default>
       <summary>Roll head over heels when you scroll over the desktop or the top bar</summary>
     </key>
+    <key name="break-after" type="s">
+      <default>'50'</default>
+      <summary>Remind you to take a break after so long: an id from breaks.js</summary>
+    </key>
     <key name="keep-pointer" type="b">
       <default>false</default>
       <summary>Keep the normal pointer instead of the dot</summary>

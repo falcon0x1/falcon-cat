@@ -46,6 +46,7 @@ extern "C" {
     fn CGEventGetLocation(event: *const c_void) -> Point;
     fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
     fn CGEventSourceCounterForEventType(state: i32, kind: u32) -> u32;
+    fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
     fn CGWindowListCopyWindowInfo(option: u32, relative: u32) -> CFArrayRef;
 }
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -131,6 +132,13 @@ impl Screen {
         let Area { x: left, y: top, width, height } = self.all;
         x >= left.into() && y >= top.into() && x < (left + width).into() && y < (top + height).into()
     }
+}
+
+const ANY: u32 = u32::MAX;
+
+/// Seconds since the last touch of mouse or keyboard.
+pub fn idle() -> f64 {
+    unsafe { CGEventSourceSecondsSinceLastEventType(SESSION, ANY) }
 }
 
 static WHERE: Mutex<Option<Screen>> = Mutex::new(None);
