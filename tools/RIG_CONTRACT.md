@@ -57,6 +57,11 @@ Pure and stateless: the same arguments always paint the same pixels (no Math.ran
 `coat.build` is plush, sleek, ink (Shadow: a big head, broad ears, stout legs, a true profile with one eye), pixel (pixel.js: Shadow's
 skeleton on a coarse grid; yaw, stride and time go in steps) or falcon.
 
+## Goats
+`goat` and `ibex` are the plush skeleton with horns, ears, beard, hooves and a stub of a tail; `hoofed` in the build
+switches all of it. A swat raises a hoof and then strikes with the horns. A groom is chewing.
+`sip` and `read` 0..1 are for scene.js: how far the drink or the book is out, `treatAge` for how long.
+
 ## falcon.js
 Takes the same pose and answers it in its own way; animals.js picks the drawing by `coat.build`. Three more numbers are only for it:
 - fly 0..1: 0 on its feet, 1 in the air. flap 0..1 wraps: the beat of its wings. glide 0..1: holds them still.

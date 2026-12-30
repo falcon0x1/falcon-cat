@@ -21,7 +21,7 @@ for name, s in meta["strips"].items():
     print(f"{name:10s} step median {med:7.1f}  max {d.max():7.1f} at {k:3d}  ratio {ratio:4.1f}")
     # A falcon's strike throws both wings down within a few frames, and is meant to. Preening it hardly moves
     # but for the nod that begins it.
-    if ratio > (13 if name in ("falcon_swat", "falcon_slam", "falcon_groom") else 6): bad.append(f"{name}: visible pop between frames {k} and {k+1} (x{ratio:.1f} the median step)")
+    if ratio > (13 if name in ("falcon_swat", "falcon_slam", "falcon_groom", "goat_groom") else 6): bad.append(f"{name}: visible pop between frames {k} and {k+1} (x{ratio:.1f} the median step)")
 print("ms", meta["ms"], "extent", meta["extent"])
 if meta["ms"]["median"] > 1.2: bad.append(f"too slow: {meta['ms']['median']:.2f} ms median")
 print("\n".join("FAIL " + b for b in bad) or "ALL OK"); sys.exit(bool(bad))

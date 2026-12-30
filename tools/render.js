@@ -1,11 +1,12 @@
-// gjs -m tools/render.js <rig.js> <outdir>
+// gjs -m tools/render.js <rig.js> <outdir> [plush|shadow|falcon|goat]
+// With the last one only the strips of that body, so that four can run at once.
 // Renders contact sheets + strips for checks. See tools/check.py.
 import Cairo from 'cairo';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import System from 'system';
 
-const [rigPath, out] = System.programArgs;
+const [rigPath, out, only] = System.programArgs;
 const uri = p => Gio.File.new_for_commandline_arg(p).get_uri();
 const {EXTENT} = await import(uri(rigPath));
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
@@ -135,11 +136,12 @@ const strips = {
     headYaw: seq(40, a => P({headYaw: a * 2 - 1})), time: seq(60, a => P({t: a * 4})),
     extremes: [0, .8, 1.6, 2.4, 3.1, -2.3, -1.6, -.8].flatMap(yaw => [P({yaw, moving: 1, run: 1, stride: .1, tail: 1}), P({yaw, moving: 1, run: 1, stride: .6, tail: -1}), P({yaw, roll: .35}), P({yaw, roll: .6}), P({yaw, stretch: .5}), P({yaw, hop: .5}), P({yaw, jump: .5}), P({yaw, skid: .4}), P({yaw, tug: 1}), P({yaw, tug: 1, hop: .5}), P({yaw, sit: 1, dangle: 1}), P({yaw, sit: 1, loaf: 1, dangle: 1}), P({yaw, moving: 1, run: 1, bound: 1, stride: .1}), P({yaw, moving: 1, run: 1, bound: 1, wild: 1, stride: .6}), P({yaw, moving: 1, prance: 1, stride: .2}), P({yaw, both: 1, swat: .2}), P({yaw, both: 1, swat: .4}), P({yaw, sit: 1, jump: .5}), P({yaw, crouch: 1, t: .1}), P({yaw, happy: 1, t: .2}), P({yaw, sit: 1, groom: .75}), P({yaw, swat: .2}), P({yaw, sit: 1, headPitch: -1, ears: 1}), P({yaw, sit: 1, loaf: 1, headPitch: 1}), P({yaw, sit: 1, tail: 1}), P({yaw, sit: 1, tail: -1})]),
 };
-// The sleek build and the falcon go through all of it as well.
-const horus = coatById('horus');
+// The other builds go through all of it as well.
+const horus = coatById('horus'), sinai = coatById('sinai');
 for (const [name, poses] of Object.entries(strips)) {
     strips[`shadow_${name}`] = poses;
     strips[`falcon_${name}`] = poses;
+    strips[`goat_${name}`] = poses;
 }
 Object.assign(strips, {
     falcon_flap: seq(60, a => P({yaw: .4, fly: 1, flap: a})), falcon_circle: seq(180, a => P({yaw: a * T, fly: 1, flap: .2})), falcon_away: seq(40, a => P({yaw: .4, fly: a, flap: a})),
@@ -148,11 +150,13 @@ Object.assign(strips, {
 });
 const meta = {margin: M, cw, ch, extent: EXTENT, strips: {}};
 for (const [name, poses] of Object.entries(strips)) {
+    if (only && only !== (/^(shadow|falcon|goat)_/.exec(name)?.[1] ?? 'plush'))
+        continue;
     const cols = 20, rows = Math.ceil(poses.length / cols);
     const s = new Cairo.ImageSurface(Cairo.Format.ARGB32, cols * cw, rows * ch), cr = new Cairo.Context(s);
-    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawAnimal(cr, p, name.startsWith('shadow_') ? shadow : name.startsWith('falcon_') ? horus : midnight); cr.restore(); });
+    poses.forEach((p, i) => { cr.save(); cr.rectangle((i % cols) * cw, Math.floor(i / cols) * ch, cw, ch); cr.clip(); cr.translate((i % cols) * cw + M + EXTENT.left, Math.floor(i / cols) * ch + M + EXTENT.up); drawAnimal(cr, p, name.startsWith('shadow_') ? shadow : name.startsWith('falcon_') ? horus : name.startsWith('goat_') ? sinai : midnight); cr.restore(); });
     cr.$dispose(); s.flush(); s.writeToPNG(`${out}/strip-${name}.png`);
-    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid', 'haul', 'over', 'flap', 'circle'].includes(name.replace(/^(shadow|falcon)_/, ''))};
+    meta.strips[name] = {n: poses.length, cols, wraps: ['loaf_turn', 'yaw_stand', 'yaw_sit', 'yaw_nap', 'walk', 'gallop', 'swat', 'roll', 'stretch', 'hop', 'groom', 'slam', 'jump', 'trot', 'prance', 'sneak', 'weary', 'bound', 'wild', 'skid', 'haul', 'over', 'flap', 'circle'].includes(name.replace(/^(shadow|falcon|goat)_/, ''))};
 }
 
 // Timing at the real pixel size: 100 px tall cat at 1.25 scale.

@@ -213,6 +213,23 @@ export default class Driver extends Extension {
             ok(ticks() > 2 && pose().swat > 0, `a click alone wakes it, without any movement (${ticks()} steps)`);
         };
 
+        scenarios.goat = async () => {
+            settings.set_string('coat', 'billy');
+            await move(300, 300, 200);
+            await move(1100, 600, 500);
+            await shot('g-run');
+            await sleep(2000);
+            await click();
+            ok(pose().swat > 0.2, 'strikes with its horns');
+            await shot('g-butt');
+            await sleep(900);
+            settings.set_string('coat', 'sinai');
+            overlay()._brain.meow();
+            await sleep(250);
+            ok(overlay()._brain.word.text === 'meh-eh!', '  and bleats');
+            await shot('g-bleat');
+        };
+
         // The cat made of squares has a drawing of its own: run, sit, ball, sleep.
         scenarios.pixel = async () => {
             settings.set_string('coat', 'pixel');
@@ -451,6 +468,12 @@ export default class Driver extends Extension {
                 GLib.file_set_contents(`${OUT}/cursor.txt`, name);
                 await sleep(750);
                 ok(kind ? paws(kind) : real(), `${name}: ${kind ?? 'the real pointer'} (${hot()})`);
+                if (name === 'wait') {
+                    overlay()._brain.setWaits(['sip']);
+                    for (let i = 0; i < 30 && !(pose().sip === 1); i++)
+                        await sleep(150);
+                    ok(pose().sip === 1, '  and it has a drink while it waits');
+                }
                 await shot(`s-${name}`);
             }
             // The other styles, and the way back to the system's own pointer.

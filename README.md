@@ -32,6 +32,7 @@ To remove it: `./install.sh --remove`
 | stroke slowly back and forth next to it | is happy: purrs, dances, hearts |
 | twitch the dot a little | crouches, wiggles and pounces |
 | right or middle click | meows, and every third time gets a fright |
+| wait while something loads | drinks an iced coffee, reads a book or chases its tail, something else each time |
 | scroll | rolls up and tumbles along with the wheel, forwards or backwards. On GNOME only over the desktop and the top bar: Wayland tells no extension about the wheel over an app |
 | shake the pointer side to side | runs in circles, falls over dizzy, shakes it off |
 | stop for a second | sits down, watches the dot, sometimes pats it, washes its face |
@@ -87,8 +88,9 @@ It does all the surprises as well.
 Click it and a panel opens, with everything to choose as living pictures. The cat comes and sits on top of it, so you
 see at once what you are choosing.
 
-- **Fourteen cats and three falcons**, looking out of round windows. Shadow is plain black, slim and tall-eared, with a white outline that **Light edge** switches off; Nile is
-  slim too, with spots. Pixel is made of squares, wears a hat and sleeps on a book.
+- **Fourteen cats, three falcons and two goats**, looking out of round windows. Shadow is plain black, slim and tall-eared, with a white outline that **Light edge** switches off; Nile is
+  slim too, with spots. Pixel is made of squares, wears a hat and sleeps on a book. The goats, white Billy and Sinai the ibex,
+  strike with their horns and bleat.
 - **Size**, and **Show the cat**: off means your normal pointer back and no cat.
 - **Mood**: *Calm* makes no jokes and no surprises, *Playful* has a surprise every few minutes, *Crazy* one every
   minute or so.

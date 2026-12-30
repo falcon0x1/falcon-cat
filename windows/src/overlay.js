@@ -2,7 +2,7 @@
 // that covers the whole desktop.
 import {Context} from './cairo.js';
 import {CatBrain} from './cat/brain.js';
-import {dress, flies, lithe} from './cat/coats.js';
+import {dress, flies, hoofed, lithe, waits} from './cat/coats.js';
 import {pointerById} from './cat/pointers.js';
 import {PROP_EXTENT, drawProp} from './cat/props.js';
 import {EXTENT} from './cat/rig.js';
@@ -50,6 +50,8 @@ export class Overlay {
         this._brain.setSurprises(settings.surprises, settings.spirit);
         this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
+        this._brain.setHoofed(hoofed(this._coat));
+        this._brain.setWaits(waits(this._coat));
         this._brain.setSize(settings.size);
         this._resize();
         this._settle();

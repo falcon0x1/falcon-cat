@@ -207,3 +207,44 @@ export function drawPixels(cr, {body, tail, far, near: close, over, tailOver, he
     for (const [id, colour] of [[FAR, shade], [EYE, coat.eye], [SHINE, WHITE], [BAND, coat.eye], [MOUTH, TONGUE], [COVER, coat.nose], [PAGE, WHITE], [PAGE_DARK, GREY]])
         paint(colour, v => v === id);
 }
+
+const COFFEE = [.42, .26, .16], MILK = [.89, .72, .5], RED = [.89, .33, .36], GLASS = [.9, .94, .97];
+
+/**
+ * The drink or the book of the cat made of squares; as drawTreat() in props.js.
+ *
+ * @param {Cairo.Context} cr - origin on the ground under it, in cat units
+ * @param {object} pose
+ */
+export function drawPixelTreat(cr, pose) {
+    const {yaw, sip, read, treatAge} = pose, side = cos(yaw) >= 0 ? 1 : -1, out = sip || read;
+    const x0 = side * (sip ? 10 : 9), y0 = 5, step = floor(treatAge * 4);
+    const rows = [], key = {k: BLACK, g: GLASS, c: COFFEE, m: MILK, w: WHITE, r: RED, s: GREY, e: [1, 1, 1]};
+    if (sip) {
+        const empty = min(4, floor(treatAge % 22 / 4.4));
+        rows.push('.rr......', '..rr.....', '...rr....', '....rr...', '.....r...', '.....r...', 'kkkkkkkkk');
+        for (let i = 0; i < 6; i++)
+            rows.push('k' + (i < empty ? 'ggggggg' : i === empty ? 'mmwwmmm' : i === empty + 1 ? 'cmcwwmc' : 'cwccccc') + 'k');
+        rows.push('.kkkkkkk.');
+    } else {
+        const turn = step % 13, up = turn === 10 ? '........www.......' : turn === 11 ? '.......ww.........' : turn === 12 ? '.....www..........' : '..................';
+        rows.push(up, '.kkkkkkk..kkkkkkk.', 'kwwwwwwwkkwwwwwwwk', 'kwsssswwkkwsssswwk', 'kwwwwwwwkkwwwwwwwk', 'kwssswwwkkwsssswwk', 'krrrrrrrkkrrrrrrrk', '.kkkkkkkkkkkkkkkk.');
+    }
+    const h = rows.length, w = rows[0].length, shown = ceil(h * min(1, out));
+    const paint = (colour, take) => {
+        cr.setSourceRGB(...colour);
+        for (let j = -1; j <= shown; j++) {
+            for (let i = -1; i <= w; i++) {
+                if (take(i, j))
+                    cr.rectangle((x0 - floor(w / 2) + (side < 0 && sip ? w - 1 - i : i) - .5) * CELL, (y0 - shown + j + .5) * CELL, CELL, CELL);
+            }
+        }
+        cr.fill();
+    };
+    const at = (i, j) => j >= 0 && j < shown && i >= 0 && i < w && rows[j][i] !== '.' ? rows[j][i] : null;
+    const by = (i, j) => [-1, 0, 1].some(a => [-1, 0, 1].some(b => at(i + a, j + b)));
+    paint(WHITE, (i, j) => by(i, j));
+    paint(BLACK, (i, j) => at(i, j));
+    for (const c in key)
+        paint(key[c], (i, j) => at(i, j) === c);
+}

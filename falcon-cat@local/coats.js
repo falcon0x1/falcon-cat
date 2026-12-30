@@ -13,7 +13,7 @@ const coat = (id, name, pattern, c) => Object.freeze({
     nose: hex(c.nose),       // nose, inner ear, tongue
     outline: hex(c.outline), // sticker edge around the whole silhouette
     edge: c.edge ?? true,    // whether that edge is drawn unless you choose otherwise
-    build: c.build ?? 'plush', // proportions: plush | sleek | ink | pixel; or another animal: falcon
+    build: c.build ?? 'plush', // proportions: plush | sleek | ink | pixel; or another animal: falcon | goat | ibex
     plain: !!c.plain,        // a silhouette: no nose, resting mouth or inner ears
     eyes: c.eyes ?? 'bright', // the eyes it has unless you choose others
 });
@@ -36,6 +36,8 @@ export const COATS = Object.freeze([
     coat('horus', 'Horus', 'falcon', {base: '5d6f89', mark: '262c3a', belly: 'f7efe1', line: '2f394b', eye: 'd08a34', nose: 'f5bd2e', outline: 'fdfcf8', build: 'falcon'}),
     coat('sahara', 'Sahara', 'falcon', {base: 'b9824f', mark: '5e3a22', belly: 'fdf0d9', line: '6b4326', eye: 'd9a04a', nose: 'f2b13a', outline: 'fffaf0', build: 'falcon'}),
     coat('blizzard', 'Blizzard', 'falcon', {base: 'e9ecf1', mark: '8d97a8', belly: 'ffffff', line: '7f899b', eye: '4a86c4', nose: 'f3b84a', outline: '39404f', build: 'falcon'}),
+    coat('billy', 'Billy', 'solid', {base: 'fffaf1', mark: 'e2a55a', belly: 'fffdf8', line: 'cdb594', eye: 'ffc13d', nose: 'ef8fa2', outline: 'ffffff', build: 'goat'}),
+    coat('sinai', 'Sinai', 'solid', {base: 'c99b69', mark: '5e4a3b', belly: 'f0dcbc', line: '7d5838', eye: 'f0b445', nose: '6b4a40', outline: 'fffaf0', build: 'ibex'}),
 ]);
 
 export const coatById = id => COATS.find(c => c.id === id) ?? COATS[0];
@@ -78,3 +80,9 @@ export const flies = coat => coat.build === 'falcon';
 
 /** Whether it moves like a cat with a soft spine; the others are stiffer. */
 export const lithe = coat => ['sleek', 'ink', 'pixel'].includes(coat.build);
+
+/** @returns {boolean} whether it is a goat */
+export const hoofed = coat => coat.build === 'goat' || coat.build === 'ibex';
+
+/** @returns {string[]} what it does while something loads, one after the other */
+export const waits = coat => coat.build === 'pixel' ? ['sip', 'read'] : ['tail', 'sip', 'read'];

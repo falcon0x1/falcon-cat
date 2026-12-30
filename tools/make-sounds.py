@@ -209,3 +209,20 @@ save("crash", crash(), 0.32)
 save("screech", screech(3, 1700, 2500), 0.3)
 save("screech-2", screech(2, 1850, 2700), 0.3)
 save("trill", trill(), 0.28)
+
+
+def bleat(seconds, pitch, shakes):
+    """meh-eh-eh: one throaty vowel, chopped by the throat about nine times a second."""
+    mouth = [
+        ([(0, 480), (0.14, 720), (0.8, 690), (1, 560)], 150, [(0, 0.8), (0.2, 0.9), (1, 0.7)]),
+        ([(0, 1500), (0.14, 1850), (0.8, 1760), (1, 1500)], 210, [(0, 0.1), (0.16, 0.85), (0.8, 0.8), (1, 0.3)]),
+        ([(0, 2600), (1, 2500)], 300, [(0, 0.05), (0.2, 0.6), (0.8, 0.5), (1, 0.1)]),
+    ]
+    x = voice(seconds, pitch, mouth, [(0, 0), (0.06, 0.4), (0.18, 1), (0.6, 0.85), (0.9, 0.4), (1, 0)], rough=0.02, breath=0.06)
+    t = np.linspace(0, 1, len(x))
+    chop = (0.5 + 0.5 * np.sin(2 * np.pi * shakes * t * seconds)) ** 1.3
+    return room(x * (1 - 0.8 * chop * curve(t, (0, 0), (0.22, 0.2), (0.35, 1), (1, 1))), 0.12)
+
+
+save("bleat", bleat(0.85, [(0, 300), (0.2, 385), (0.6, 365), (1, 290)], 9), 0.45)
+save("bleat-2", bleat(0.55, [(0, 340), (0.25, 450), (1, 350)], 10), 0.4)

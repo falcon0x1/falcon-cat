@@ -35,13 +35,13 @@ function palette(coat) {
     p = {
         dark, darkFace,
         far: coat.plain ? base : mix(base, line, dark ? .2 : .3),
-        ring: darkFace ? mix(face, black, .6) : mix(line, black, .72),
+        ring: coat.build === 'goat' || coat.build === 'ibex' ? black : darkFace ? mix(face, black, .6) : mix(line, black, .72),
         lid: coat.plain ? mix(line, white, .2) : darkFace ? mix(line, white, .45) : mix(line, black, .6),
         pupil: black, white,
         glow: mix(eye, white, .42),
         mouthIn: mix(nose, [.35, .05, .1], .72),
         tongue: mix(nose, [1, .55, .58], .55),
-        inner: mix(nose, base, .2),
+        inner: coat.build === 'goat' || coat.build === 'ibex' ? mix(mark, base, .5) : mix(nose, base, .2),
         muzzle: pied ? dark ? mix(base, belly, .6) : mix(base, white, .6) : pattern === 'siamese' ? mix(mark, base, .1) : belly,
         mouth: lum(pied || pattern !== 'siamese' ? (pied ? base : belly) : mark) < .3 ? mix(line, white, .45) : mix(nose, black, .62),
         bib: pattern === 'siamese' ? mix(base, belly, .8) : pied ? dark ? mix(base, belly, .5) : mix(base, white, .5) : belly,
@@ -376,6 +376,30 @@ const INK = {
 };
 // For the cat made of squares: the big head has to stay clear of the ground, and looks at you more.
 const PIXEL = {...INK, face: .75, asleep: .4};
+// Two horns, ears that stick out, a beard, hooves, and a stub of a tail.
+const stub = P => {
+    const [f, s, u] = P.tail[0];
+    return {...P, tail: [[f + 5, s * .5, u + 3, 7.5], [f, s * .6, u + 8, 7], [f - 4, s * .7, u + 15, 5.8], [f - 7, s * .8, u + 23, 3.8], [f - 6, s * .8, u + 30, 1.4]]};
+};
+const GOAT = {
+    ...PLUSH,
+    poses: Object.fromEntries(Object.entries(PLUSH.poses).map(([name, P]) => [name, stub(P)])),
+    skull: [26, 28.5, 26.5], muzzle: [9.5, 12, 9.5], snout: [18, -10], cheek: [4, 12, -7], jowl: [17, 16.5, 15],
+    eye: [.52, -.02, .33, .4], fore: [10, 8.6, 7.8], hind: [14, 11, 8], paw: [9.4, 8.8, 6.6],
+    hoofed: true,
+    // along the ear, and along the horn: [f, s, u, r]
+    lug: [[-3, 24, 5, 6], [-4, 35, 6, 8.4], [-5, 46, 2, 6.6], [-6, 55, -4, 2.2]],
+    horn: [[3, 11, 20, 8.6], [0, 15, 32, 8], [-8, 22, 42, 6.8], [-19, 31, 44, 4.8], [-28, 38, 38, 1.2]], ridges: 3,
+    beard: [[14, 0, -20, 8], [16, 0, -29, 6.4], [14, 0, -37, 4], [9, 0, -43, 1]],
+};
+const IBEX = {
+    ...GOAT,
+    lug: [[-3, 23, 6, 5.4], [-5, 33, 9, 7], [-7, 42, 9, 5.4], [-9, 50, 6, 1.8]],
+    horn: [[4, 9, 20, 9], [3, 12, 35, 8.7], [-6, 17, 50, 7.8], [-22, 23, 58, 6.4], [-39, 28, 53, 4.4], [-49, 31, 41, 1.4]], ridges: 7,
+    beard: [[13, 0, -21, 7.4], [15, 0, -30, 5.6], [13, 0, -38, 3.6], [9, 0, -45, 1]],
+};
+const BUILDS = {plush: PLUSH, sleek: SLEEK, ink: INK, pixel: PIXEL, goat: GOAT, ibex: IBEX};
+const HOOF = [.24, .23, .24];
 const blendPose = (a, b, k) => {
     if (k <= 0) return a;
     if (k >= 1) return b;
@@ -400,7 +424,7 @@ export function drawCat(cr_, pose, coat) {
     const pal = palette(coat), {base, mark, belly, line, outline, pattern} = coat;
     const squares = coat.build === 'pixel';
     if (squares) pose = snap(pose);
-    const B = squares ? PIXEL : coat.build === 'ink' ? INK : coat.build === 'sleek' ? SLEEK : PLUSH, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, HAUL, LOAF, PLAY, WRAP} = B.poses;
+    const B = BUILDS[coat.build] ?? PLUSH, goat = !!B.hoofed, {STAND, RUN, SIT, NAP, ROLL, STRETCH, CROUCH, LEAP, FLAG, SKID, HAUL, LOAF, PLAY, WRAP} = B.poses;
     [CE, SE] = B.camera;
     const sit = smooth(0, 1, pose.sit), nap = smooth(0, 1, pose.nap), mv = clamp(pose.moving) * (1 - sit), run = smooth(0, 1, pose.run) * mv;
     const curl = nap * B.curl, loaf = smooth(0, 1, pose.loaf) * sit;
@@ -414,7 +438,7 @@ export function drawCat(cr_, pose, coat) {
 
     const hop = clamp(pose.hop), leap = bump(0, .3, .7, 1, hop);
     const crouch = smooth(0, 1, pose.crouch) * (1 - sit), wag = crouch * 3.6 * sin(pose.t * 17);
-    const gr = clamp(pose.groom), grLive = sit * (1 - nap), wash = bump(0, .14, .82, 1, gr) * grLive, wipe = bump(.46, .58, .74, .86, gr) * grLive;
+    const gr = clamp(pose.groom), grLive = goat ? 0 : sit * (1 - nap), chew = goat ? bump(0, .1, .85, 1, gr) * sit * (1 - nap) : 0, wash = bump(0, .14, .82, 1, gr) * grLive, wipe = bump(.46, .58, .74, .86, gr) * grLive;
     const rub = sin(pose.t * 8);
     const jump = clamp(pose.jump), startled = bump(0, .12, .7, 1, jump) * (1 - nap), both = clamp(pose.both), angry = smooth(0, 1, pose.angry) * (1 - nap);
     const happy = smooth(0, 1, pose.happy) * (1 - nap), dizzy = smooth(0, 1, pose.dizzy) * (1 - nap);
@@ -447,6 +471,9 @@ export function drawCat(cr_, pose, coat) {
     if (prance > 0) K = {...K, tail: blendPose({tail: K.tail}, FLAG, prance).tail};
     K = blendPose(blendPose(K, SKID, skid), HAUL, tug * (1 - .6 * leap));
     K = blendPose(blendPose(blendPose(K, NAP, nap), STRETCH, st), ROLL, down);
+    // A goat strikes with its horns: up goes a hoof, then down goes the head.
+    const butt = goat ? hit * (1 - nap) * (1 - down) : 0;
+    if (butt) K = {...K, head: [K.head[0] + 17 * butt, K.head[1], K.head[2] - 19 * butt]};
 
     if (ringed) K = {...K, tail: blendPose({tail: K.tail}, {tail: CROUCH.tail.map(([f, s, u, r], i) => [f, s, u + [4, 10, 13, 14, 14][i], r])}, abs(ringed)).tail};
 
@@ -458,7 +485,7 @@ export function drawCat(cr_, pose, coat) {
 
     // sitting on an edge, the tail hangs down over it and swings
     const dangle = clamp(pose.dangle) * (1 - down) * smooth(-.2, .6, sin(pose.yaw));
-    if (dangle > 0) {
+    if (dangle > 0 && !goat) {
         const [r0, r1, r2] = K.tail[0], swing = sin(pose.t * 1.3);
         const over = [[0, 0, 0], [-7, 9, -10 - .5 * r2], [-5 + 2 * swing, 13, -24 - .6 * r2], [5 * swing, 14, -33 - .6 * r2], [4 + 9 * swing, 14, -38 - .5 * r2]];
         K = {...K, tail: K.tail.map((q, i) => lerpN(q, [r0 + over[i][0], r1 + over[i][1], r2 + over[i][2], q[3]], dangle))};
@@ -471,7 +498,7 @@ export function drawCat(cr_, pose, coat) {
         K = blendPose(K, {
             body: [[-15, 0, 24, 21], [-6, 0, 30, 23], [7, 0, 29, 22], [13, 0, 25, 18]], head: [15, 0, 33],
             fhip: [8, 8, 18], hhip: [-9, 9, 15], fpaw: [16, 7, 9], hpaw: [3, 11, 8],
-            tail: [[-30, 5, 16, T[0]], [-28, 14, 6, T[1]], [-13, 20, 1, T[2]], [4, 21, 2, T[3]], [17, 17, 9, T[4]]],
+            tail: goat ? K.tail : [[-30, 5, 16, T[0]], [-28, 14, 6, T[1]], [-13, 20, 1, T[2]], [4, 21, 2, T[3]], [17, 17, 9, T[4]]],
         }, ball);
     }
 
@@ -480,7 +507,7 @@ export function drawCat(cr_, pose, coat) {
     const yaw = pose.yaw + nap * wrap(HALF - lerp(1.2, .75, B.curl) * cos(pose.yaw) - pose.yaw) + ball * wrap(flat - pose.yaw);
     cy = cos(yaw); sy = sin(yaw); cp = cos(phi); sp = sin(phi);
 
-    air = (24 * sin(PI * hop) + 25 * sin(PI * jump) + (B.flow ? 6 : 17) * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
+    air = (24 * sin(PI * hop) + (goat ? 20 : 25) * sin(PI * jump) + (B.flow ? 6 : 17) * bound * (1 - skid) * (1 - leap) * (.5 + .5 * sin(ph - 1.2)) ** 1.5) * (1 - down);
     const bob = happy * (1 - sit) * 3.4 * abs(sin(pose.t * 9)) + mv * (1 - leap) * (1 - skid) * lerp(lerp(1.6, 4.2, max(prance, .5 * trot)) * (1 - .7 * sneak) * sin(2 * ph + .6) + 2 * prance - 3 * weary, lerp(6, B.flow ? 7 : 13, bound) * (.5 + .5 * sin(ph + 1.2)), run) * (1 - down);
     const blow = B.swing ?? 1;
     const pitch = mv * run * (1 - skid) * lerp(7, 12, bound) * sin(ph) - 13 * hit * lerp(1, blow, .25) + 9 * wind * blow + both * (9 * wind - 1 * hit) + heave, lean = 12 * hit * lerp(1, blow, .4) - 8 * wind * lerp(1, blow, .5) - 1.5 * heave;
@@ -493,7 +520,7 @@ export function drawCat(cr_, pose, coat) {
     // --- head frame. In side views the face turns a little out to the viewer, as an illustrator would cheat it ---
     const hw = yaw + (pose.headYaw * .87 + ringed * .5) * (1 - nap) * (1 - down * .6);
     const hyaw = hw + (B.face - .35 * nap + (B.asleep ?? 0) * nap + .15 * down) * cos(hw), facingUs = sin(hyaw);
-    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 - .22 * lag + .2 * st - .42 * hit + .2 * wind * lerp(1, blow, -.4) + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
+    const hpitch = lerp(.2 + .16 * facingUs, .14, nap) * (1 - .4 * down) - .45 * down * bellyUp + pose.headPitch * .44 - .22 * lag + .2 * st - .42 * hit - .5 * butt + .2 * wind * lerp(1, blow, -.4) + .1 * happy - .34 * wash - .1 * wipe + .05 * wash * rub + .3 * prance - .42 * weary - .12 * sneak + .1 * weary * sin(2 * ph);
     const hroll = nap * .16 + phi - 1.0 * bellyUp + pose.headYaw * .1 + happy * .17 * sin(pose.t * 9) + (.1 * prance + .07 * weary) * sin(ph) + (wipe * .22 + pose.tilt * .4) * (pose.swatSide >= 0 ? 1 : -1);
     const H = placeOn(K.head[0] * longer + mv * run * 2 * cos(ph) + lean + lag * 17, K.head[1] + pose.headYaw * 3 - bend * 3, K.head[2] + bob * .7 + pitch * .9 + pose.headPitch * 2 - 3 * abs(lag));
     const c1 = cos(hpitch), s1 = sin(hpitch), c2 = cos(hroll), s2 = sin(hroll), c3 = cos(hyaw), s3 = sin(hyaw);
@@ -512,7 +539,11 @@ export function drawCat(cr_, pose, coat) {
     // --- ears: a cone from an oval base to a rounded tip, plus the hollow on its front face ---
     const earBack = clamp(clamp(-pose.ears) + nap * .15 + wind * .3), earUp = clamp(pose.ears), side = c3 * c3;
     const {root: ER, half: EH, tip: ET} = B.ear;
-    const ears = [1, -1].map(s => {
+    const ears = goat ? [1, -1].map(s => {
+        const P = B.lug.map(([f, q, u, r], i) => { const p = hp(f - 5 * i * earBack, s * (q - 2 * i * earBack), u + (4 * earUp - 5 * earBack + 1.2 * sin(pose.t * 1.6 + s) - 2.5 * lag) * i * .6, r); p[4] = 1; return p; });
+        const q = (i, d, x = 0) => { const [f, a, u, r] = B.lug[i]; return lerpN(P[i], hp(f, s * (a + x), u + d * r - 1.5), 1); };
+        return {s, P, I: [q(0, .1, 2), q(1, .25), q(2, .2), q(3, .2, -2), q(2, -.6), q(1, -.6), q(0, -.4, 3)], vis: smooth(-.15, .3, HF[2]), base: P[0], T: P[3], front: skull.facing(.15, s, .1) > 0};
+    }) : [1, -1].map(s => {
         const a = [0, s * lerp(ER[0], ER[1], side), lerp(ER[2], ER[3], side)], b = [-2, s * lerp(EH[0], EH[1], side), EH[2]];
         const far = B.ear.far ? smooth(.45, .95, -s * c3) : 0;      // in profile the far one peeks out behind
         const tip = [(B.ear.ahead ?? 0) * side - 2 - 14 * earBack + 2 * earUp + far * (B.ear.far?.[0] ?? 0), s * (lerp(ET[0], ET[1], side) + 9 * earBack - 2 * earUp), lerp(ET[2], ET[3], side) - 15 * earBack + 3.5 * earUp + far * (B.ear.far?.[1] ?? 0)];
@@ -551,7 +582,7 @@ export function drawCat(cr_, pose, coat) {
                 R[1] *= lerp(.35, 1, smooth(.1, .6, turned));
             }
             const G = [(lerp(B.reach?.[0] ?? 53, B.reach?.[1] ?? 47, sit) - 8 * pose.miss) * (1 + abs(sy) * (.559 / SE - 1)), s * (7 + 25 * pose.miss), 0];
-            for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * out * (1 - raise));
+            for (let i = 0; i < 3; i++) p[i] += live * ((R[i] - p[i]) * raise + (G[i] - p[i]) * (goat ? 0 : out) * (1 - raise));
             p[2] += live * back * 9;
             raise *= live; L.lift += 14 * raise;
             L.over = smooth(-.35, .1, sy) * live; L.raise = raise;
@@ -609,6 +640,13 @@ export function drawCat(cr_, pose, coat) {
         if (a >= 0) runs.push([a, NT]);
     }
 
+    // --- horns and beard ---
+    const horns = goat ? [1, -1].map(s => {
+        const P = spline(B.horn, 10).map(([f, q, u, r]) => hp(f, s * q, u, r));
+        return {P, R: P.map(p => p[3]), depth: P[5][2]};
+    }).sort((a, b) => a.depth - b.depth) : [];
+    const beard = goat ? spline(B.beard, 6).map(([f, q, u, r], i) => hp(f - lag * i * 1.5, q - bend * 9 * (i / 6) ** 2 + .3 * i * sin(pose.t * 1.6), u, r)) : [];
+
     // --- body surface: t = place along the spine 0..1, a = angle from the spine line, PI = belly ---
     const ring = body.map((b, i) => {
         const p = body[max(0, i - 1)], n = body[min(nb, i + 1)], T = [n.f - p.f, n.s - p.s, n.u - p.u], l = hypot(...T) || 1;
@@ -665,6 +703,8 @@ export function drawCat(cr_, pose, coat) {
         return;
     }
     if (ball > 0) { cr.translate(0, -25); cr.rotate((pose.over ?? 0) * (cy < 0 ? -1 : 1)); cr.translate(0, 25); }
+    // going head over heels, those horns reach a long way
+    if (goat && (ball || down)) { const k = 1 - .2 * max(ball, down); cr.scale(k, k); }
     // it keeps its volume: flatter is wider
     if (squish) cr.scale(1 + .6 * squish, 1 - squish);
 
@@ -677,6 +717,8 @@ export function drawCat(cr_, pose, coat) {
         if (neck) { tube(neck, B.neck, EDGE); fill(outline); }
         headPath(EDGE); fill(outline);
         for (const e of ears) { wrapPoints(e.P, EDGE); fill(outline); }
+        for (const h of horns) { tube(h.P, h.R, EDGE); fill(outline); }
+        if (goat) { tube(beard, beard.map(p => p[3]), EDGE); fill(outline); }
     }
 
     const tailC = pattern === 'siamese' ? mark : pattern === 'calico' ? belly : base;
@@ -715,11 +757,12 @@ export function drawCat(cr_, pose, coat) {
             const A = L.P[0], B = L.P[n], k = smooth(17, 8, hypot(A[0] - B[0], A[1] - B[1])) * smooth(4, 12, (A[1] - B[1]) * SE + (A[2] - B[2]) * CE);
             if (k > 0 && from < 1) { tube(L.P, L.R.map(r => r * k), 0, from, 3.2); fill(c, a); }
         }
+        if (goat && !(sit > .5 && !L.front && sy < -.4)) { blob(L.E, 0, 2); fill(mix(HOOF, base, .12 * (1 - L.near)), a); }
         if (coat.plain) return;
         const T = surface(L.paw, L.pF, L.pS, L.pU, ...B.paw);
-        for (const x of [-.34, .34]) {
+        for (const x of goat ? [0] : [-.34, .34]) {
             const v = T.facing(1, x, .1);
-            if (v > .1) { trace([T.on(1, x, -.35), T.on(1, x, .02), T.on(.86, x, .42)]); stroke(line, 1.5, a * smooth(.1, .4, v)); }
+            if (v > .1) { trace([T.on(1, x, -.35), T.on(1, x, .02), T.on(.86, x, .42)]); stroke(goat ? mix(HOOF, line, .5) : line, 1.5, a * smooth(.1, .4, v)); }
         }
     };
     paintTail(0, NT, false);
@@ -757,6 +800,16 @@ export function drawCat(cr_, pose, coat) {
         if (e.vis > 0 && !coat.plain) { poly(e.I); fill(pal.inner, e.vis); }
     };
     for (const e of ears) if (!e.front) paintEar(e);
+    const paintHorn = ({P, R}) => {
+        tube(P, R, LW); fill(mix(mark, [.2, .1, .05], .45)); tube(P, R); fill(mark);
+        for (let i = 0; i < B.ridges; i++) {
+            const x = 1.6 + i * 6.6 / B.ridges, c = at(P, x), p = at(P, x - .4), q = at(P, x + .4), dx = q[0] - p[0], dy = q[1] - p[1], l = hypot(dx, dy) || 1, r = c[3] * .86;
+            cr.moveTo(c[0] - dy / l * r, c[1] + dx / l * r); cr.curveTo(c[0] + dx / l * 3, c[1] + dy / l * 3, c[0] + dx / l * 3, c[1] + dy / l * 3, c[0] + dy / l * r, c[1] - dx / l * r);
+            stroke(mix(mark, [.2, .1, .05], .35), 1.6, .8);
+        }
+    };
+    const paintBeard = () => { const r = beard.map(p => p[3]); tube(beard, r, LW); fill(mix(mark, [.2, .1, .05], .4)); tube(beard, r); fill(mix(mark, base, .06)); };
+    if (goat) paintBeard();
     // the jaw line over the body: the head shape slid towards the chin, so it tapers away at the nape
     const nape = hp(-.48 * RF, 0, .67 * RU), chin = hp(.16 * RF, 0, -.83 * RU), jl = max(12, hypot(chin[0] - nape[0], chin[1] - nape[1])) / LW * 1.15;
     headPath(.2, (chin[0] - nape[0]) / jl, (chin[1] - nape[1]) / jl); contour();
@@ -790,6 +843,7 @@ export function drawCat(cr_, pose, coat) {
     }
 
     for (const e of ears) if (e.front) paintEar(e);
+    horns.forEach(paintHorn);
 
     // muzzle
     if (facing > 0) { blob(muzE, 0, 2); fill(pal.muzzle, smooth(0, .2, facing)); }
@@ -798,7 +852,7 @@ export function drawCat(cr_, pose, coat) {
     const arch = smooth(.4, 1, happy);        // a happy closed eye curves up, a sleepy one down
     const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink), droop = .7 * blink * (1 - blink);
     const rings = coat.eyes === 'rings', [EA, EL, EW, EV] = B.eye;
-    const brow = (x, s) => 1.15 + angry * (.75 * x * s - .75);     // a cross look: the inner ends come down
+    const brow = (x, s) => (goat ? .74 + .2 * x * s : 1.15) + angry * (.75 * x * s - .75);     // a cross look: the inner ends come down
     for (const s of [1, -1]) {
         const E = skull.frame(s * EA, EL), show = smooth(.17, .28, E.facing);
         if (show <= 0) continue;
@@ -808,10 +862,13 @@ export function drawCat(cr_, pose, coat) {
             poly(P);
         };
         if (blink < .97) {
-            disc(0, 0, 1.1, 1.1, 24, 1.1); fill(pal.ring, show);
-            disc(0, 0, .97, .97, 24); fill(coat.eye, show);
+            const thick = goat ? 1.16 : 1.1; disc(0, 0, thick, thick, 24, thick); fill(pal.ring, show);
+            disc(0, 0, goat ? .86 : .97, goat ? .88 : .97, 24); fill(coat.eye, show);
             const wide = max(startled, wild);
-            if (rings) {                      // a thin ring round the dark: a fright thickens it
+            if (goat) {                       // a bar across, with the light at its outer end
+                const bar = (a, b, c) => { const y = v => clamp(v, low(0), lid(0)); poly([[a, -.24], [b, -.24], [b, .24], [a, .24]].map(([x, v]) => E.at(EW * s * x, EV * y(v)))); fill(c, show * (1 - dizzy)); };
+                bar(-.66 + .3 * wide, .22, pal.pupil); bar(.2, .62 - .3 * wide, pal.white);
+            } else if (rings) {                      // a thin ring round the dark: a fright thickens it
                 const k = (B.ring ?? .7) * (1 - .4 * wide); disc(0, -.13 * play, k, k, 24); fill(coat.plain ? base : pal.pupil, show);
             } else {
                 disc(0, .03, .66 * (1 - .5 * wide), .8 * (1 - .5 * wide), 20); fill(pal.pupil, show * (1 - dizzy));
@@ -829,7 +886,7 @@ export function drawCat(cr_, pose, coat) {
     }
     // nose and mouth
     if (snout.facing(1, 0, .3) > .02) {
-        const open = max(clamp(pose.mouth), .5 * onBack, .35 * happy, wash * (1 - wipe) * (.25 + .2 * rub));
+        const open = max(clamp(pose.mouth), .5 * onBack, .35 * happy, wash * (1 - wipe) * (.25 + .2 * rub), chew * .5 * abs(sin(pose.t * 7)));
         if (open > .02) {
             const P = [], Q = [];
             for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; P.push(snout.on(1, .42 * cos(a) * (.6 + .4 * open), -.12 - .55 * open + .62 * open * sin(a))); Q.push(snout.on(1, .26 * cos(a), -.12 - .85 * open + .3 * open * sin(a))); }

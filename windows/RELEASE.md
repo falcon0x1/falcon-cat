@@ -1,10 +1,11 @@
-Your mouse pointer becomes a dot, and a small cat, or a falcon, chases it around the desktop. For Windows 10 and 11, 64-bit.
+Your mouse pointer becomes a dot, and a small cat, a falcon or a goat chases it around the desktop. For Windows 10 and 11, 64-bit.
 
 **Install:** download the `setup.exe` below and open it. Windows warns about an unknown publisher, because the
 installer is not signed: choose **More info**, then **Run anyway**. Then start **Falcon Cat** from the Start menu.
 To update, choose **Quit** in the cat's menu first and install over the old version.
 
-**New in this version:** Pixel, a cat made of squares that wears a hat and sleeps on a book.
+**New in this version:** two goats that strike with their horns and bleat, white Billy and Sinai the ibex; and Pixel, a cat
+made of squares that wears a hat and sleeps on a book. While something loads, all of them drink an iced coffee or read.
 
 New if you come from 0.2.0: Shadow has a new shape, with a big head, broad ears and a white outline, and keeps right up with
 your pointer. All of them roll up and tumble along when you turn the mouse wheel, and chase their tails with more life while

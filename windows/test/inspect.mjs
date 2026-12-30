@@ -1,6 +1,6 @@
 // Asks a running page, over WebView2's debugging port, what it thinks it is showing.
 // With `box`: lets the cat do nothing but that, often, and waits until the box is on the screen.
-// With `panel`: opens the settings panel and says where its third cat is. With `title`: what the panel says now.
+// With `panel`: opens the settings panel and says where Marmalade is. With `title`: what the panel says now.
 const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
 const mode = process.argv[2], isPanel = p => p.url.includes('panel.html');
 const ws = new WebSocket(pages.find(p => p.type === 'page' && isPanel(p) === (mode === 'title')).webSocketDebuggerUrl);
@@ -39,7 +39,7 @@ const panel = `(async () => {
     return JSON.stringify({x, y, width, height, room, scale: devicePixelRatio, cat: document.getElementById('cat').style.transform});
 })()`;
 const title = `(async () => {
-    const {left, top, width, height} = document.querySelectorAll('.cat')[2].getBoundingClientRect();
+    const {left, top, width, height} = document.querySelector('.cat[data-id=marmalade]').getBoundingClientRect();
     const home = document.getElementById('home'), fits = home.scrollHeight <= home.clientHeight && home.scrollWidth <= home.clientWidth;
     return document.getElementById('title').textContent + ' ' + Math.round((left + width / 2) * devicePixelRatio) + ' ' + Math.round((top + height / 2) * devicePixelRatio) + ' ' + (fits ? 'fits' : home.scrollHeight + '>' + home.clientHeight);
 })()`;

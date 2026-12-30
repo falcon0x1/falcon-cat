@@ -59,7 +59,8 @@ const GRAB_AFTER = 0.13, HAUL_U = 60, OVER_TIME = 0.34, OVER_AFTER_U = 26, HAUL_
 const PERCH_AFTER = [4, 6], PERCH_ODDS = 0.65, PERCH_REACH_U = 1500, PERCH_SPEED_U = 330;
 
 // With wings it flies anywhere further than a few steps, and lands with them spread.
-const TAKE_OFF_U = 105, LAND_U = 26, FLAP_HZ = 3.1, WINGED_SOUNDS = {meow: 'screech', purr: 'trill', chirp: 'trill'};
+const TAKE_OFF_U = 105, LAND_U = 26, FLAP_HZ = 3.1, WINGED_SOUNDS = {meow: 'screech', purr: 'trill', chirp: 'trill'}, HOOFED_SOUNDS = {meow: 'bleat', chirp: 'bleat', purr: 'bleat'};
+const TREAT_TIME = 45, SIP = {every: 3.6, from: 0.7, to: 2.6}; // with a drink or a book it waits a good while before it nods off
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (lo, hi, v) => {
@@ -86,7 +87,13 @@ export class CatBrain {
      * @param {Function} [params.random] - replaceable for tests
      */
     constructor({size, onSound = () => {}, random = Math.random}) {
-        this._onSound = name => onSound(this._winged ? WINGED_SOUNDS[name] ?? name : name);
+        this._onSound = name => onSound((this._winged ? WINGED_SOUNDS : this._hoofed ? HOOFED_SOUNDS : {})[name] ?? name);
+        this._hoofed = false;
+        this._waits = ['tail'];
+        this._waitNext = 0;
+        this._treat = this._treatAge = 0; // how far the drink or the book is out, and since when
+        this._treating = false;
+        this._treatKind = 'sip';
         this._winged = false;
         this._funny = true;
         this._lithe = false;
@@ -216,6 +223,21 @@ export class CatBrain {
         if (!on)
             this._fly = this._glide = 0;
         this._flying = on && this._flying;
+    }
+
+    /**
+     * Is a goat, and sounds like one.
+     *
+     * @param {boolean} on
+     */
+    setHoofed(on) {
+        this._hoofed = on;
+    }
+
+    /** @param {string[]} kinds - what it does while something loads, in turn: tail | sip | read */
+    setWaits(kinds) {
+        this._waits = kinds;
+        this._waitNext = this._waitNext % kinds.length;
     }
 
     /**
@@ -353,6 +375,12 @@ export class CatBrain {
         return this._boxed;
     }
 
+    // 1 while it drinks, 0 while it looks up to enjoy it.
+    get _sipping() {
+        const at = this._treatAge % SIP.every;
+        return this._treat && this._treatKind === 'sip' ? smooth(SIP.from, SIP.from + 0.3, at) * (1 - smooth(SIP.to, SIP.to + 0.3, at)) : 0;
+    }
+
     get _joking() {
         return this._funny && !this._calm;
     }
@@ -376,6 +404,8 @@ export class CatBrain {
             this._moodAngle = angle;
         if (mood === this._mood)
             return;
+        if (mood === 'busy')
+            this._waitNext = (this._waitNext + 1) % this._waits.length;
         this._mood = mood;
         this._moodAge = 0;
     }
@@ -491,7 +521,7 @@ export class CatBrain {
         }
         this._meow = 0.001;
         if (this._joking && !this._nap)
-            this._say(this._winged ? 'kree!' : this._random() < 0.5 ? 'meow' : 'mrrp?');
+            this._say(this._winged ? 'kree!' : this._hoofed ? 'meh-eh!' : this._random() < 0.5 ? 'meow' : 'mrrp?');
         this._onSound('meow');
     }
 
@@ -1034,6 +1064,9 @@ export class CatBrain {
         // Being petted it shows you its face.
         if (this._petLeft)
             want = Math.PI / 2 + (Math.cos(look) > 0 ? -0.75 : 0.75);
+        // With a drink or a book it sits so that you can see it.
+        if (this._treating)
+            want = Math.PI / 2 + (Math.cos(this._yaw) > 0 ? -0.62 : 0.62);
         const up = this._perch?.up;
         if (up && !this._gaze)
             want = Math.PI / 2 + (Math.cos(look) > 0 ? -0.7 : 0.7);
@@ -1043,7 +1076,7 @@ export class CatBrain {
         const settled = this._sit > 0.5 && !this._walking && !this._gaze;
         const asleep = this._nap > 0.2 || this._silly || this._stretch || this._chasing || this._hauling;
         // Sitting, it turns its head first and its body only when it must.
-        if (!asleep && (!settled || Math.abs(off) > (up ? 0.3 : 0.75)))
+        if (!asleep && (!settled || Math.abs(off) > (up ? 0.3 : this._treating ? 0.08 : 0.75)))
             this._turning = true;
         else if (asleep || Math.abs(off) < 0.05)
             this._turning = false;
@@ -1074,10 +1107,10 @@ export class CatBrain {
         const awake = 1 - this._nap, busy = this._groom || this._yawn || this._petLeft || this._roll;
         const turn = this._chasing ? this._curl : this._spin ? 0.9
             : this._shakeOff ? Math.sin(this._shakeOff * TAU * 3.5) * (1 - this._shakeOff)
-            : busy ? 0
+            : busy || this._treating ? 0
             : clamp(wrap(look - this._yaw) / 0.87 + this._glance, -1, 1) * awake;
         this._headYaw = ease(this._headYaw, turn, this._shakeOff ? 30 : 9, dt);
-        const down = this._tired ? 0.8 : this._yawn || this._petLeft ? -0.5 : (this._sit > 0.5 ? 0.55 : 0.25) * (1 - this._run) * awake;
+        const down = this._treating ? this._treatKind === 'read' ? 0.95 : 0.1 + 0.8 * this._sipping : this._tired ? 0.8 : this._yawn || this._petLeft ? -0.5 : (this._sit > 0.5 ? 0.55 : 0.25) * (1 - this._run) * awake;
         this._headPitch = ease(this._headPitch, -down, 6, dt);
     }
 
@@ -1218,10 +1251,20 @@ export class CatBrain {
 
     /** What it does of its own accord: enjoy, stalk, wash and yawn. */
     _play(dt) {
-        // While something loads, it chases its tail for a bit.
+        // While something loads, it chases its tail for a bit, or has a drink, or reads.
         this._moodAge += dt;
-        this._chasing = this._ownTail || !this._surprises.playing && this._mood === 'busy' && this._moodAge > CHASE_DELAY && this._moodAge < CHASE_DELAY + CHASE_TIME &&
-            !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap;
+        const doing = this._waits[this._waitNext];
+        const waiting = !this._surprises.playing && this._mood === 'busy' && this._moodAge > CHASE_DELAY &&
+            !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap && !this._ball;
+        this._chasing = this._ownTail || waiting && doing === 'tail' && this._moodAge < CHASE_DELAY + CHASE_TIME;
+        this._treating = waiting && doing !== 'tail' && this._moodAge < TREAT_TIME && !this._perch && !this._swat;
+        if (this._treating && !this._treat) {
+            this._treatKind = doing;
+            this._treatAge = 0;
+        }
+        const out = this._treating && this._treatKind === doing && this._sit > 0.8;
+        this._treat = toward(this._treat, out ? 1 : 0, dt * (out ? 3.5 : 6));
+        this._treatAge += dt;
 
         if (this._petLeft) {
             if (this._happy === 0)
@@ -1248,7 +1291,7 @@ export class CatBrain {
         this._crouch = toward(this._crouch, this._stalk || this._pinned || this._prowl ? 1 : 0, dt * (this._stalk || this._pinned || this._prowl ? 4 : 6));
 
         // Left alone, it washes its face, and yawns before it lies down.
-        const idle = this._sit === 1 && !this._nap && free && !this._surprises.playing;
+        const idle = this._sit === 1 && !this._nap && free && !this._surprises.playing && !this._treating;
         if (!idle || this._still < SIT_AFTER) {
             this._groom = this._yawn = this._pats = 0;
             this._nextGroom = Math.max(2.4, this._still + 2) + this._random() * 1.2;
@@ -1283,9 +1326,9 @@ export class CatBrain {
     _settle(dt) {
         const acting = this._silly || this._ball || this._stretch || this._petLeft || this._stalk || this._chasing || this._reach || this._pinned || this._hauling || this._alert;
         const rest = !this._walking && !acting;
-        const sit = rest && this._tired > 0 || rest && this._still > (this._mood === 'text' ? SIT_AFTER / 2 : SIT_AFTER) && !this._shakeOff || this._sit > 0.5 && rest;
-        const nap = sit && this._still > NAP_AFTER && !this._held;
-        const loaf = this._nap > 0 || sit && this._sit === 1 && this._still > LOAF_AFTER && !this._groom && !this._held;
+        const sit = rest && (this._tired > 0 || this._treating) || rest && this._still > (this._mood === 'text' ? SIT_AFTER / 2 : SIT_AFTER) && !this._shakeOff || this._sit > 0.5 && rest;
+        const nap = sit && this._still > NAP_AFTER && !this._held && !this._treating;
+        const loaf = this._nap > 0 || sit && this._sit === 1 && this._still > LOAF_AFTER && !this._groom && !this._held && !this._treating;
         this._loaf = toward(this._loaf, loaf ? 1 : 0, dt * (loaf ? 1.6 : 6));
         this._sit = toward(this._sit, sit || this._nap > 0.3 ? 1 : 0, dt * (sit ? 2.4 : 6.5));
         this._dangle = toward(this._dangle, this._perch?.up && !this._perch.flat && this._sit > 0.5 ? 1 : 0, dt * (this._perch ? 2.5 : 7));
@@ -1358,7 +1401,7 @@ export class CatBrain {
             mouth: Math.max(this._meow ? Math.sin(Math.PI * Math.sqrt(this._meow)) : 0,
                 this._yawn ? Math.sin(Math.PI * this._yawn) : 0,
                 this.tired * (0.45 + 0.35 * Math.sin(this._t * 15))),
-            blink: this._blink,
+            blink: Math.max(this._blink, 0.85 * this._sipping, this._treatKind === 'read' ? 0.32 * this._treat : 0),
             ears: this._ears,
             headYaw: this._headYaw,
             headPitch: this._headPitch,
@@ -1366,6 +1409,9 @@ export class CatBrain {
             lean: clamp(this._soft.lean.at, -1, 1),
             bend: clamp(this._soft.bend.at, -1, 1),
             curl: this._curl,
+            sip: this._treatKind === 'sip' ? this._treat : 0,
+            read: this._treatKind === 'read' ? this._treat : 0,
+            treatAge: this._treatAge,
             ball: this._ball,
             over: this._ballAt,
             squish: clamp(this._soft.squish.at, -0.25, 0.25),

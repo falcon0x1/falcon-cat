@@ -9,6 +9,7 @@ const FILES = {
     crash: ['crash'],
     screech: ['screech', 'screech-2'],
     trill: ['trill'],
+    bleat: ['bleat', 'bleat-2'],
 };
 
 /**

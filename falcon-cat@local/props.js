@@ -367,6 +367,101 @@ function drawCup(cr, {tilt, broken, dir}) {
     ]);
 }
 
+// Where the end of a straw is for each: how far ahead of it and how high, and the camera of rig.js.
+const MOUTHS = {falcon: [38, 60, .829, .559], sleek: [31, 61, .914, .406], ink: [34, 58, .914, .406], pixel: [34, 58, .914, .406]}, MOUTH = [36, 60, .829, .559];
+
+/** @returns {{x: number, y: number, mx: number, my: number}} where the thing stands, `far` ahead of a sitting animal, and where the mouth is */
+export function treatPlace(pose, coat, far) {
+    const [f, u, up, along] = MOUTHS[coat.build] ?? MOUTH, x = cos(pose.yaw), y = sin(pose.yaw);
+    return {x: x * far, y: y * far * along + 5, mx: x * f, my: y * f * along - u * up};
+}
+
+function drawDrink(cr, {x, y, mx, my}, {treatAge}) {
+    const full = 1 - 0.75 * (treatAge % 22) / 22, glass = () => {
+        cr.moveTo(-13, -29);
+        cr.lineTo(13, -29);
+        cr.lineTo(10, -2);
+        cr.curveTo(9.6, 0.6, 8, 1, 6, 1);
+        cr.lineTo(-6, 1);
+        cr.curveTo(-8, 1, -9.6, 0.6, -10, -2);
+        cr.closePath();
+    };
+    const tx = mx - x, ty = my - y, straw = () => { cr.moveTo(2, -4); cr.lineTo(tx * 0.45 + 2, ty * 0.66); cr.lineTo(tx, ty); };
+    shadow(cr, 15, 4.5);
+    sticker(cr, [[straw, RED, 3.4]]);
+    sticker(cr, [[glass, [0.93, 0.96, 0.98]]]);
+    within(cr, glass, () => {
+        const top = 1 - 25 * full;
+        area(cr, [-14, top], [14, top], [14, 3], [-14, 3]);
+        tint(cr, COFFEE);
+        // the milk sinks slowly
+        cr.moveTo(-14, top);
+        cr.lineTo(14, top);
+        cr.curveTo(8, top + 9, 3, top + 3, -2, top + 8);
+        cr.curveTo(-6, top + 11, -10, top + 4, -14, top + 6);
+        cr.closePath();
+        tint(cr, CARD_LIGHT);
+        for (const [i, [a, b]] of [[-5.5, 4], [4.5, 5]].entries()) {
+            cr.save();
+            cr.translate(a, top + b + 0.6 * sin(treatAge * 2 + i * 2));
+            cr.rotate(0.3 - i * 0.7);
+            area(cr, [-3.6, -3.6], [3.6, -3.6], [3.6, 3.6], [-3.6, 3.6]);
+            tint(cr, RIM, 0.55);
+            cr.restore();
+        }
+        area(cr, [-9.4, -26], [-6.4, -26], [-5, -3], [-7.6, -3]);
+        tint(cr, RIM, 0.5);
+    });
+    cr.moveTo(-9, -29);
+    cr.lineTo(9, -29);
+    pen(cr, RIM, 1.6, 0.9);
+}
+
+function drawBook(cr, {treatAge}) {
+    const page = (side, lift = 0, w = 31) => () => {
+        cr.moveTo(0, -11);
+        cr.curveTo(side * w * 0.3, -17 - lift, side * w * 0.7, -15 - lift, side * w, -12 - lift);
+        cr.lineTo(side * (w + 4), 6 - lift);
+        cr.curveTo(side * w * 0.75, 3 - lift, side * w * 0.3, 1 - lift, 0, 8);
+        cr.closePath();
+    };
+    shadow(cr, 40, 11);
+    sticker(cr, [[() => area(cr, [-34, -12], [34, -12], [38, 9], [-38, 9]), RED]]);
+    sticker(cr, [[page(-1), SOCK], [page(1), SOCK]]);
+    for (const side of [-1, 1]) {
+        for (const [i, l] of [22, 24, 17].entries()) {
+            const y = -9.6 + i * 4.6;
+            cr.moveTo(side * 6, y);
+            cr.curveTo(side * 12, y - 3, side * l * 0.8, y - 3, side * l, y - 1.6);
+            pen(cr, LINE, 1.3, 0.35);
+        }
+    }
+    const at = treatAge % 3.2 - 2.5;
+    if (at > 0) {
+        const k = at / 0.7, x = cos(Math.PI * k), up = sin(Math.PI * k);
+        sticker(cr, [[page(Math.sign(x) || 1, 24 * up, 31 * abs(x) + 1), RIM]]);
+    }
+}
+
+/**
+ * What it has in front of it while something loads.
+ *
+ * @param {Cairo.Context} cr - origin on the ground under the animal, in cat units
+ * @param {object} pose - its sip and read say how far the thing is out
+ * @param {object} coat - from coats.js
+ */
+export function drawTreat(cr, pose, coat) {
+    const out = pose.sip || pose.read, place = treatPlace(pose, coat, pose.sip ? 53 : 50), grow = out + 0.35 * sin(Math.PI * out) * out;
+    cr.save();
+    cr.translate(place.x, place.y);
+    cr.scale(grow, grow);
+    if (pose.sip)
+        drawDrink(cr, place, pose);
+    else
+        drawBook(cr, pose);
+    cr.restore();
+}
+
 /**
  * @param {Cairo.Context} cr - origin where the thing stands
  * @param {object} prop - from surprises.js
