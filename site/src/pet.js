@@ -1,88 +1,99 @@
-// One animal on the page: the brain and the drawing are those of the apps.
+// One animal on the page, and the dot it is after: the brain and the drawing are those of the apps.
 import {Context} from './cairo.js';
 import {CatBrain} from './cat/brain.js';
-import {coatById, dress, flies, hoofed, lithe, waits} from './cat/coats.js';
+import {dress, flies, hoofed, lithe} from './cat/coats.js';
+import {dotStyle, drawDot} from './cat/dot.js';
+import {POINTER_SIZE, drawPointer} from './cat/pointers.js';
 import {PROP_EXTENT, drawProp} from './cat/props.js';
 import {EXTENT} from './cat/rig.js';
 import {paintScene} from './cat/scene.js';
 
-const sharp = () => Math.min(2, devicePixelRatio);
+const DOT = {left: POINTER_SIZE / 2, right: POINTER_SIZE / 2, up: POINTER_SIZE / 2, down: POINTER_SIZE / 2};
+const SHARP = () => Math.min(3, devicePixelRatio * 1.5); // the camera comes close
 
 export class Pet {
     /**
      * @param {HTMLElement} home - where its canvases go
-     * @param {string} coat - an id from coats.js
-     * @param {number} size
+     * @param {Function} onSound
      */
-    constructor(home, coat, size) {
+    constructor(home, onSound) {
+        this.brain = new CatBrain({size: 100, onSound});
+        this._sheets = [PROP_EXTENT, EXTENT, PROP_EXTENT, DOT].map(extent => ({canvas: home.appendChild(document.createElement('canvas')), extent}));
+        this.kind = null;
+        this.pressed = this._press = 0;
+    }
+
+    /** What the settings of the app say. */
+    wear({coat, eyes, outline, dot, pointer, size, spirit, surprises, funny, climbs, giddy, rolls}, scale) {
+        const {brain} = this, c = this.coat = dress(coat, eyes, outline);
+        brain.setLithe(lithe(c));
+        brain.setWinged(flies(c));
+        brain.setHoofed(hoofed(c));
+        brain.setWaits(['read', 'sip']);
+        brain.setFunny(funny);
+        brain.setClimbs(climbs);
+        brain.setGiddy(giddy);
+        brain.setRolls(rolls);
+        brain.setSurprises(surprises, spirit === 'crazy' ? 'playful' : spirit);
+        this._dot = dotStyle(dot, c);
+        this._paws = pointer;
+        if (this.size !== size * scale)
+            this._resize(size * scale);
+    }
+
+    _resize(size) {
         this.size = size;
-        this.brain = new CatBrain({size});
-        this._sheets = [[PROP_EXTENT], [EXTENT], [PROP_EXTENT]].map(([extent]) => {
-            const canvas = home.appendChild(document.createElement('canvas'));
-            const k = size / 100, w = (extent.left + extent.right) * k, h = (extent.up + extent.down) * k;
-            Object.assign(canvas.style, {width: `${w}px`, height: `${h}px`, visibility: 'hidden'});
-            canvas.width = Math.round(w * sharp());
-            canvas.height = Math.round(h * sharp());
-            return {canvas, extent};
+        this.brain.setSize(size);
+        this._sheets.forEach((sheet, i) => {
+            const {canvas, extent} = sheet, k = sheet.k = i === 3 ? size / 90 : size / 100;
+            const w = (extent.left + extent.right) * k, h = (extent.up + extent.down) * k;
+            Object.assign(canvas.style, {width: `${w}px`, height: `${h}px`});
+            canvas.width = Math.round(w * SHARP());
+            canvas.height = Math.round(h * SHARP());
         });
-        this._due = 0;
-        this.wear(coat);
     }
 
-    wear(id) {
-        const {brain} = this, coat = this.coat = dress(id, 'match', 'on');
-        brain.setLithe(lithe(coat));
-        brain.setWinged(flies(coat));
-        brain.setHoofed(hoofed(coat));
-        brain.setWaits(waits(coat));
-        this._due = 0;
-    }
-
-    /** The point it is after, in pixels from the corner of its home. */
-    step(dt, x, y) {
-        const {brain} = this;
-        brain.step(dt, x, y);
-        this._due -= dt;
-        if (this._due > 0 && brain.fps !== Infinity)
+    press(on) {
+        if (on === !!this.pressed)
             return;
-        this._due = brain.fps === Infinity ? 0 : 1 / Math.max(brain.fps, 4);
-        const {prop} = brain;
-        this._draw(0, prop, cr => drawProp(cr, prop, false, this.coat));
-        this._draw(1, brain, cr => paintScene(cr, brain, this.coat));
-        this._draw(2, prop, cr => drawProp(cr, prop, true, this.coat));
+        this.pressed = on ? 1 : 0;
+        if (on)
+            this.brain.press();
+        else
+            this.brain.release();
     }
 
-    hide() {
-        this._sheets.forEach(({canvas}) => { canvas.style.visibility = 'hidden'; });
+    step(dt, x, y) {
+        this.brain.step(dt, x, y);
+        this._press += Math.max(-dt / .12, Math.min(dt / .12, this.pressed - this._press));
+        this._at = {x, y};
     }
 
-    _draw(i, at, paint) {
-        const {canvas, extent} = this._sheets[i], k = this.size / 100;
+    draw(shown) {
+        const {brain, coat} = this, {prop, burst, squash, pose} = brain;
+        this._paint(0, shown && prop, cr => drawProp(cr, prop, false, coat));
+        this._paint(1, shown && brain, cr => paintScene(cr, brain, coat));
+        this._paint(2, shown && prop, cr => drawProp(cr, prop, true, coat));
+        this._paint(3, shown && this._at, cr => {
+            const dot = () => drawDot(cr, this._dot, this._press, burst, squash);
+            if (this.kind)
+                drawPointer(cr, this._paws, {kind: this.kind}, this._dot, {press: this._press, pop: 1, t: pose.t, dot});
+            else
+                dot();
+        });
+    }
+
+    _paint(i, at, paint) {
+        const {canvas, extent, k} = this._sheets[i], {left, right, up, down} = extent;
         canvas.style.visibility = at ? 'visible' : 'hidden';
         if (!at)
             return;
-        canvas.style.transform = `translate(${at.x - extent.left * k}px, ${at.y - extent.up * k}px)`;
-        paint(sheet(canvas, extent));
+        canvas.style.transform = `translate(${at.x - left * k}px, ${at.y - up * k}px)`;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(canvas.width / (left + right), canvas.height / (up + down));
+        ctx.translate(left, up);
+        paint(new Context(ctx));
     }
-}
-
-function sheet(canvas, {left, right, up, down}) {
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(canvas.width / (left + right), canvas.height / (up + down));
-    ctx.translate(left, up);
-    return new Context(ctx);
-}
-
-/** A still picture of one, sitting. */
-export function portrait(canvas, id) {
-    const coat = coatById(id), brain = new CatBrain({size: 100, random: () => 0.5});
-    brain.setWinged(flies(coat));
-    brain.setHoofed(hoofed(coat));
-    brain.place(0, 0);
-    for (let i = 0; i < 240; i++)
-        brain.step(1 / 60, -60, 40);
-    canvas.width = canvas.height = 224;
-    paintScene(sheet(canvas, {left: 74, right: 74, up: 122, down: 26}), brain, dress(id, 'match', 'on'));
 }
