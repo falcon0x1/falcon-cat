@@ -53,7 +53,7 @@ for _ in 0..<60 where windows().isEmpty { wait(0.5) }
 wait(5)
 let cat = windows().first
 let bounds = (cat?["kCGWindowBounds"] as? [String: Double]) ?? [:]
-check(bounds["Width"] == wide.width && bounds["Height"] == wide.height, "covers the screen (\(bounds))")
+check(bounds["Width"] == wide.width && bounds["Height"] == wide.height && bounds["X"] == 0 && bounds["Y"] == 0, "covers the screen (\(bounds))")
 check((cat?["kCGWindowLayer"] as? Int) == 1000, "above everything (layer \(cat?["kCGWindowLayer"] ?? "none"))")
 check(NSWorkspace.shared.frontmostApplication?.localizedName == front, "leaves the focus where it was (\(front ?? "nobody"))")
 let a = shot("1-start")
