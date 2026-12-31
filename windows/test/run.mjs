@@ -71,6 +71,7 @@ await context.addInitScript(() => {
         read_pointer: () => (fake.reads++, {...fake.pointer}),
         sleep: () => { fake.asleep = true; },
         idle_seconds: () => 1,
+        battery: () => null,
         desktop_origin: () => [-300, -60],
         restore_cursors: () => { fake.restored++; fake.cursors.clear(); },
         set_cursor: message => {

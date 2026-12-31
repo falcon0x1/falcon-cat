@@ -853,7 +853,7 @@ export default class Driver extends Extension {
             for (let i = 0; i < 40 && brain._strike; i++)
                 await sleep(300);
             o._lookAtClock(t += 5000, 400);
-            ok(o._clock.away && o._clock.worked === 0, 'being away starts it afresh');
+            ok(o._care.away && o._care.worked === 0, 'being away starts it afresh');
             o._lookAtClock(t += 5000, 0);
             ok(brain.word.age && brain.word.text === 'Hi!', '  and it says hello');
             await sleep(400);

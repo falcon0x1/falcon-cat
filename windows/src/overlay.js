@@ -2,7 +2,7 @@
 // that covers the whole desktop.
 import {Context} from './cairo.js';
 import {CatBrain} from './cat/brain.js';
-import {WorkClock, spell} from './cat/breaks.js';
+import {Care, FOCUS} from './cat/care.js';
 import {dress, flies, hoofed, lithe, waits} from './cat/coats.js';
 import {pointerById} from './cat/pointers.js';
 import {PROP_EXTENT, drawProp} from './cat/props.js';
@@ -34,7 +34,7 @@ export class Overlay {
         this._shown = false;
         this._panel = null;
         this._brain = new CatBrain({size: settings.size, onSound});
-        this._clock = new WorkClock(settings.breaks);
+        this._care = new Care();
         this._film = false;
         this._lookedAt = Date.now();
         setInterval(() => this._lookAtClock().catch(console.error), 5000);
@@ -52,9 +52,16 @@ export class Overlay {
         this._brain.setClimbs(settings.climbs);
         this._brain.setGiddy(settings.giddy);
         this._brain.setRolls(settings.rolls);
-        if (settings.breaks !== this._breaks)
-            this._clock.set(this._breaks = settings.breaks);
-        this._brain.setSurprises(settings.surprises, settings.spirit);
+        this._care.configure({...settings, eyes: settings.restEyes});
+        if (settings.focus !== this._focus) {
+            this._focus = settings.focus;
+            const {minutes} = FOCUS.find(f => f.id === settings.focus) ?? FOCUS[0];
+            this._care.focus(minutes);
+            if (minutes)
+                this._brain.welcome('Shh!');
+        }
+        // While you focus it does nothing by itself.
+        this._brain.setSurprises(settings.surprises, this._care.focusing ? 'calm' : settings.spirit);
         this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
         this._brain.setHoofed(hoofed(this._coat));
@@ -65,15 +72,19 @@ export class Overlay {
     }
 
     async _lookAtClock() {
-        const idle = await this._system.readIdle(), now = Date.now(), dt = (now - this._lookedAt) / 1000;
+        const [idle, battery] = await Promise.all([this._system.readIdle(), this._system.readBattery()]), now = Date.now(), dt = (now - this._lookedAt) / 1000;
         this._lookedAt = now;
-        const what = this._clock.look(idle, dt, this._film);
-        if (!what || this._settings.paused || !this._shown)
+        const wish = this._care.look(idle, dt, {film: this._film, battery});
+        if (!wish || this._settings.paused || !this._shown)
             return;
-        if (what === 'back')
-            this._brain.welcome();
-        else if (this._brain.remind(`${spell(Math.round(this._clock.worked / 60))}!`))
-            this._clock.asked();
+        const {kind, lines, treat} = wish;
+        if (kind === 'back' || kind === 'rested') {
+            this._brain.welcome(lines[0]);
+        } else if (this._brain.remind(lines, treat)) {
+            this._care.said(kind, battery);
+            if (kind === 'focus')
+                this._system.endFocus();
+        }
         this.wake();
     }
 

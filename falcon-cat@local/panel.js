@@ -11,6 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
 import {BREAKS} from './breaks.js';
+import {BEDTIMES, FOCUS} from './care.js';
 import {COATS, EYES, OUTLINES, coatById, dress} from './coats.js';
 import {DOTS} from './dot.js';
 import {MOOD_PICTURES, Portrait, SHORT, SIZE_PICTURES, SURPRISE_PICTURES, dotPicture, pointerPicture} from './pictures.js';
@@ -247,7 +248,13 @@ export class SettingsPanel {
             this._funny,
             this._flip('dizzy', 'Gets dizzy', false, false, 'When you shake the mouse'),
             this._flip('roll-on-scroll', 'Rolls when you scroll', false, false, 'Over apps too, after ./install.sh --wheel'),
+            heading('Looks after you'),
+            this._row('Focus time', words('focus', 'Focus time', FOCUS)),
             this._row('Break after', words('break-after', 'Break after', BREAKS)),
+            this._row('Bedtime', words('bedtime', 'Bedtime', BEDTIMES)),
+            this._flip('rest-eyes', 'Rests your eyes', false, false, 'Look far away, every 20 minutes'),
+            this._flip('drink-water', 'Reminds you to drink', false, false, 'Every hour'),
+            this._flip('low-battery', 'Low battery', false, false, 'It gets hungry with your laptop'),
             heading('The pointer'),
             this._flip('keep-pointer', 'A dot instead of the arrow', true, false, ''),
             this._dots, this._pointers,

@@ -18,7 +18,7 @@ use windows_sys::{
             Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
             Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST},
         },
-        System::{SystemInformation::GetTickCount, Threading::GetCurrentProcessId},
+        System::{Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS}, SystemInformation::GetTickCount, Threading::GetCurrentProcessId},
         UI::{
             Input::{
                 GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RID_INPUT,
@@ -117,6 +117,23 @@ pub fn idle() -> f64 {
             return 0.0;
         }
         f64::from(GetTickCount().wrapping_sub(last.dwTime)) / 1000.0
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Battery {
+    level: f64, // %
+    charging: bool,
+}
+
+pub fn battery() -> Option<Battery> {
+    unsafe {
+        let mut power: SYSTEM_POWER_STATUS = std::mem::zeroed();
+        // 128 = there is none, 255 = nobody knows
+        if GetSystemPowerStatus(&mut power) == 0 || power.BatteryFlag & 128 != 0 || power.BatteryLifePercent > 100 {
+            return None;
+        }
+        Some(Battery { level: power.BatteryLifePercent.into(), charging: power.ACLineStatus == 1 })
     }
 }
 

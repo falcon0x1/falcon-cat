@@ -17,7 +17,7 @@ const clocks = $$('.clock'), words = $$('.words article'), todo = $$('.notes li'
 const heard = {};
 let settings = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 100, spirit: 'playful',
-    surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, breaks: '50', keepPointer: false, sounds: false, volume: 60,
+    surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, breaks: '50', focus: 'off', bedtime: 'off', restEyes: false, water: false, battery: true, keepPointer: false, sounds: false, volume: 60,
     discreet: false, autostart: true, high: true,
 };
 const START = settings, tell = (name, payload) => heard[name]?.({payload});
@@ -246,7 +246,7 @@ function live(dt, t, {now, dark}, p) {
         next = t + 9;
     }
     if (scene === 5 && t > next && told !== since) {
-        if (brain.remind('50 min!'))
+        if (brain.remind(['50 min!', 'Break?'], 'sip'))
             told = since;
     }
     pet.press(held);

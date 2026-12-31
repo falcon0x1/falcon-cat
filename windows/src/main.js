@@ -8,7 +8,7 @@ const {core: {invoke}, event: {listen, emit}, menu: {Menu}, tray: {TrayIcon}} = 
 const MAC = /Mac/.test(navigator.userAgent);
 const DEFAULTS = {
     paused: false, coat: 'midnight', eyes: 'match', outline: 'match', dot: 'match', pointer: 'paws', size: 84,
-    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, breaks: '50', keepPointer: false, sounds: false, volume: 60, discreet: false,
+    spirit: 'playful', surprises: SURPRISES.map(s => s.id), funny: true, climbs: true, giddy: true, rolls: true, breaks: '50', focus: 'off', bedtime: 'off', restEyes: false, water: false, battery: true, keepPointer: false, sounds: false, volume: 60, discreet: false,
 };
 
 const load = () => {
@@ -104,6 +104,8 @@ function movePointer(id, x, y) {
 const overlay = new Overlay(['behind', 'cat', 'front'].map(id => document.getElementById(id)), {
     readPointer: () => invoke('read_pointer'),
     readIdle: () => invoke('idle_seconds'),
+    readBattery: () => invoke('battery'),
+    endFocus: () => change({focus: 'off'}),
     sleep: () => invoke('sleep').catch(console.error),
     restoreCursors,
     setCursor,

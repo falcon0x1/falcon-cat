@@ -35,7 +35,8 @@ export default class FalconCatExtension extends Extension {
             'changed::sit-on-windows', () => this._overlay?.setClimbs(this._settings.get_boolean('sit-on-windows')),
             'changed::funny-clicks', () => this._overlay?.setFunny(this._settings.get_boolean('funny-clicks')),
             'changed::dizzy', () => this._overlay?.setGiddy(this._settings.get_boolean('dizzy')),
-            'changed::break-after', () => this._overlay?.setBreaks(this._settings.get_string('break-after')),
+            ...['break-after', 'rest-eyes', 'drink-water', 'bedtime', 'low-battery'].flatMap(key => [`changed::${key}`, () => this._overlay?.setCare(this._care)]),
+            'changed::focus', () => this._overlay?.setFocus(this._settings.get_string('focus')),
             'changed::roll-on-scroll', () => this._overlay?.setRolls(this._settings.get_boolean('roll-on-scroll')),
             'changed::size', () => this._overlay?.setSize(this._settings.get_int('size')),
             'changed::sounds', () => this._play('meow'),
@@ -88,7 +89,8 @@ export default class FalconCatExtension extends Extension {
                 climbs: this._settings.get_boolean('sit-on-windows'),
                 giddy: this._settings.get_boolean('dizzy'),
                 rolls: this._settings.get_boolean('roll-on-scroll'),
-                breaks: this._settings.get_string('break-after'),
+                care: this._care,
+                onFocusOver: () => this._settings.set_string('focus', 'off'),
                 size: this._settings.get_int('size'),
                 keepPointer: this._settings.get_boolean('keep-pointer'),
                 onSound: name => this._play(name),
@@ -99,6 +101,11 @@ export default class FalconCatExtension extends Extension {
         }
         this._icon.opacity = active ? 255 : 110;
         this._panel.sync();
+    }
+
+    get _care() {
+        const {_settings: s} = this;
+        return {breaks: s.get_string('break-after'), eyes: s.get_boolean('rest-eyes'), water: s.get_boolean('drink-water'), bedtime: s.get_string('bedtime'), battery: s.get_boolean('low-battery')};
     }
 
     _syncSurprises() {

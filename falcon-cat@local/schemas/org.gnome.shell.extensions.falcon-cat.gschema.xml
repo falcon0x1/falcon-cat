@@ -58,6 +58,26 @@
       <default>'50'</default>
       <summary>Remind you to take a break after so long: an id from breaks.js</summary>
     </key>
+    <key name="rest-eyes" type="b">
+      <default>false</default>
+      <summary>Remind you to look at something far away, every twenty minutes</summary>
+    </key>
+    <key name="drink-water" type="b">
+      <default>false</default>
+      <summary>Remind you to drink something, every hour</summary>
+    </key>
+    <key name="bedtime" type="s">
+      <default>'off'</default>
+      <summary>From when on it tells you to go to bed: an id from care.js</summary>
+    </key>
+    <key name="low-battery" type="b">
+      <default>true</default>
+      <summary>Tell you that the battery runs low</summary>
+    </key>
+    <key name="focus" type="s">
+      <default>'off'</default>
+      <summary>The time you want to work in peace, while it runs: an id from care.js</summary>
+    </key>
     <key name="keep-pointer" type="b">
       <default>false</default>
       <summary>Keep the normal pointer instead of the dot</summary>

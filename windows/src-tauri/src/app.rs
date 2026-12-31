@@ -34,6 +34,12 @@ fn idle_seconds() -> f64 {
     desktop::idle()
 }
 
+/// How full the battery is, if there is one.
+#[tauri::command]
+fn battery() -> Option<desktop::Battery> {
+    desktop::battery()
+}
+
 /// The page stops asking; it gets a `wake` event on the next input.
 #[tauri::command]
 fn sleep(mouse: State<'_, Arc<desktop::Mouse>>) {
@@ -252,6 +258,7 @@ pub fn run() {
             read_pointer,
             sleep,
             idle_seconds,
+            battery,
             desktop_origin,
             draw_pointers,
             #[cfg(windows)]

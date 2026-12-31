@@ -14,8 +14,8 @@ use std::{
 use block2::RcBlock;
 use core_foundation::{
     array::{CFArray, CFArrayRef},
-    base::{CFType, TCFType},
-    dictionary::CFDictionary,
+    base::{CFType, CFTypeRef, TCFType},
+    dictionary::{CFDictionary, CFDictionaryRef},
     number::CFNumber,
     string::CFString,
 };
@@ -48,6 +48,12 @@ extern "C" {
     fn CGEventSourceCounterForEventType(state: i32, kind: u32) -> u32;
     fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
     fn CGWindowListCopyWindowInfo(option: u32, relative: u32) -> CFArrayRef;
+}
+#[link(name = "IOKit", kind = "framework")]
+extern "C" {
+    fn IOPSCopyPowerSourcesInfo() -> CFTypeRef;
+    fn IOPSCopyPowerSourcesList(info: CFTypeRef) -> CFArrayRef;
+    fn IOPSGetPowerSourceDescription(info: CFTypeRef, source: CFTypeRef) -> CFDictionaryRef;
 }
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
@@ -139,6 +145,39 @@ const ANY: u32 = u32::MAX;
 /// Seconds since the last touch of mouse or keyboard.
 pub fn idle() -> f64 {
     unsafe { CGEventSourceSecondsSinceLastEventType(SESSION, ANY) }
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Battery {
+    level: f64, // %
+    charging: bool,
+}
+
+pub fn battery() -> Option<Battery> {
+    let info = unsafe { IOPSCopyPowerSourcesInfo() };
+    if info.is_null() {
+        return None;
+    }
+    let info: CFType = unsafe { CFType::wrap_under_create_rule(info) };
+    let list = unsafe { IOPSCopyPowerSourcesList(info.as_CFTypeRef()) };
+    if list.is_null() {
+        return None;
+    }
+    let list: CFArray<CFType> = unsafe { CFArray::wrap_under_create_rule(list) };
+    list.iter().find_map(|source| {
+        let about = unsafe { IOPSGetPowerSourceDescription(info.as_CFTypeRef(), source.as_CFTypeRef()) };
+        if about.is_null() {
+            return None;
+        }
+        let about: CFDictionary<CFString, CFType> = unsafe { CFDictionary::wrap_under_get_rule(about) };
+        let find = |key| about.find(CFString::from_static_string(key));
+        let number = |key| find(key).and_then(|value| value.downcast::<CFNumber>()).and_then(|value| value.to_f64());
+        let word = |key| find(key).and_then(|value| value.downcast::<CFString>()).map(|value| value.to_string());
+        if word("Type")? != "InternalBattery" {
+            return None;
+        }
+        Some(Battery { level: 100.0 * number("Current Capacity")? / number("Max Capacity")?.max(1.0), charging: word("Power Source State")? == "AC Power" })
+    })
 }
 
 static WHERE: Mutex<Option<Screen>> = Mutex::new(None);

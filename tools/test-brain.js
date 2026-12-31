@@ -2,6 +2,7 @@
 import System from 'system';
 import {CatBrain, STANDOFF_U} from '../falcon-cat@local/brain.js';
 import {WorkClock} from '../falcon-cat@local/breaks.js';
+import {Care} from '../falcon-cat@local/care.js';
 import {SURPRISES} from '../falcon-cat@local/surprises.js';
 import {isArrow} from '../falcon-cat@local/dot.js';
 
@@ -198,6 +199,17 @@ for (const [size, winged] of [[48, false], [96, false], [200, false], [96, true]
   [out] = h('50', [busy(51), quiet(8), busy(1)]); ok(/back@/.test(out), `and it is glad to have you back (${out})`);
   [out] = h('off', [busy(200)]); ok(!out, '  never, if you say so');
   [, c] = h('50', [busy(40)]); ok(c.look(1, 3600) !== 'ask' && c.worked === 0, '  and a sleeping computer is a break too'); }
-{ const c = make(); c.run(2); ok(c.b.remind('50 min!'), 'it can go on strike'); let words = new Set(), sip = 0, far = 0; const [x, y] = [c.b.x, c.b.y]; c.run(10, t => { words.add(c.b.word.age ? c.b.word.text : ''); sip = Math.max(sip, c.b.pose.sip); far = Math.max(far, Math.hypot(c.b.x - x, c.b.y - y)); return [800 + 300 * Math.sin(t * 2), 500]; });
+{ const c = make(); c.run(2); ok(c.b.remind(['50 min!', 'Break?'], 'sip'), 'it can go on strike'); let words = new Set(), sip = 0, far = 0; const [x, y] = [c.b.x, c.b.y]; c.run(10, t => { words.add(c.b.word.age ? c.b.word.text : ''); sip = Math.max(sip, c.b.pose.sip); far = Math.max(far, Math.hypot(c.b.x - x, c.b.y - y)); return [800 + 300 * Math.sin(t * 2), 500]; });
   ok(sip === 1 && words.has('50 min!') && words.has('Break?') && far < 60, `  sits with a coffee and says so, whatever the dot does (${[...words].join(' ')}, ${far.toFixed()} px)`); c.run(5, () => [1500, 800]); ok(gap(c) < 1.6 && c.b.pose.sip === 0, '  and chases again afterwards'); }
+{ const M = 60, noon = new Date(2027, 0, 5, 12), day = {breaks: 'off', eyes: false, water: false, bedtime: 'off', battery: true};
+  const live = (wants, minutes, world = () => ({}), start = noon, focus = 0) => { const c = new Care(), out = []; c.configure({...day, ...wants}); c.focus(focus); for (let t = 0; t < minutes * M; t += 5) { const w = {now: new Date(+start + t * 1000), ...world(t / M)}, wish = c.look(3, 5, w); if (wish) { out.push(`${wish.kind}@${Math.round(t / M)}`); if (!['back', 'rested'].includes(wish.kind)) c.said(wish.kind, w.battery); } } return out.join(); };
+  let out = live({}, 300); ok(!out, 'cares only as far as you ask it to');
+  out = live({eyes: true}, 45); ok(/^eyes@20,rested@2[01],eyes@4[01],rested@4[01]$/.test(out), `eyes: look away every 20 minutes, then thanks (${out})`);
+  out = live({water: true}, 125); ok(out === 'water@60,water@120', `water every hour (${out})`);
+  out = live({bedtime: '0'}, 420, undefined, new Date(2027, 0, 5, 23)); ok(out.startsWith('bed@60,bed@80') && !/@3[6-9]\d/.test(out), `bed after midnight, until morning (${out.slice(0, 40)}...)`);
+  out = live({}, 100, m => ({battery: {level: 50 - m / 2, charging: m > 85}})); ok(out === 'battery@60,battery@80', `the battery at 20 and 10 % (${out})`);
+  out = live({breaks: '50', eyes: true, water: true}, 24, undefined, noon, 25); ok(!out, 'nothing disturbs you while you focus');
+  out = live({breaks: '50', eyes: true}, 40, undefined, noon, 25); ok(out.startsWith('focus@25') && !/break/.test(out), `  and it tells you when the time is up (${out})`);
+  out = live({breaks: '50', eyes: true, water: true}, 180, () => ({film: true})); ok(!out, '  nor in a film'); }
+{ const c = make(); c.run(2); ok(c.b.remind(['Look away!', '20 seconds']), 'it can speak without a coffee'); const words = new Set(); let sip = 0; c.run(9, () => { words.add(c.b.word.age ? c.b.word.text : ''); sip = Math.max(sip, c.b.pose.sip); }); ok(!sip && words.has('Look away!') && words.has('20 seconds'), `  (${[...words].join(' | ')})`); }
 print(failed ? `${failed} FAILED` : 'all passed'); System.exit(failed ? 1 : 0);

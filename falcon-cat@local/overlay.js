@@ -18,7 +18,7 @@ import {PROP_EXTENT, drawProp} from './props.js';
 import {EXTENT} from './rig.js';
 import {paintScene} from './scene.js';
 import {ShapeLibrary, fingerprint} from './shapes.js';
-import {WorkClock, spell} from './breaks.js';
+import {Care, FOCUS} from './care.js';
 import {Wheel} from './wheel.js';
 
 const POP_TIME = 0.14;       // s, for a new pointer shape to appear
@@ -61,7 +61,7 @@ export class Overlay {
      * @param {boolean} params.keepPointer - leave the normal pointer visible
      * @param {Function} params.onSound - called with a name from sounds.js
      */
-    constructor({coat, eyes, outline, dot, pointer, funny, climbs, giddy, rolls, breaks, surprises, spirit, size, keepPointer, onSound}) {
+    constructor({coat, eyes, outline, dot, pointer, funny, climbs, giddy, rolls, care, onFocusOver, surprises, spirit, size, keepPointer, onSound}) {
         this._tracker = global.backend.get_cursor_tracker();
         this._seat = global.stage.get_context().get_backend().get_default_seat();
         this._idleMonitor = global.backend.get_core_idle_monitor();
@@ -87,6 +87,7 @@ export class Overlay {
         this._brain.setClimbs(climbs);
         this._brain.setGiddy(giddy);
         this._brain.setRolls(rolls);
+        this._stories = [surprises, spirit];
         this._brain.setSurprises(surprises, spirit);
         this._brain.setLithe(lithe(this._coat));
         this._brain.setWinged(flies(this._coat));
@@ -141,7 +142,10 @@ export class Overlay {
             return Clutter.EVENT_PROPAGATE;
         });
         this._watchWheel(rolls);
-        this._clock = new WorkClock(breaks);
+        this._care = new Care();
+        this._care.configure(care);
+        this._onFocusOver = onFocusOver;
+        this._watchBattery();
         this._startClock();
 
         this._shapes = new ShapeLibrary();
@@ -212,11 +216,50 @@ export class Overlay {
     }
 
     setSurprises(ids, spirit) {
-        this._brain.setSurprises(ids, spirit);
+        this._stories = [ids, spirit];
+        this._settleSpirit();
     }
 
-    setBreaks(id) {
-        this._clock.set(id);
+    // While you focus it does nothing by itself.
+    _settleSpirit() {
+        const [ids, spirit] = this._stories;
+        this._brain.setSurprises(ids, this._care.focusing ? 'calm' : spirit);
+    }
+
+    /** @param {object} wants - see Care.configure() */
+    setCare(wants) {
+        this._care.configure(wants);
+    }
+
+    /** @param {string} id - from FOCUS */
+    setFocus(id) {
+        const {minutes} = FOCUS.find(f => f.id === id) ?? FOCUS[0];
+        this._care.focus(minutes);
+        this._settleSpirit();
+        if (minutes) {
+            this._brain.welcome('Shh!');
+            this._wake();
+        }
+    }
+
+    // What the system knows about the battery, if there is one. It is asked nothing: it tells.
+    _watchBattery() {
+        this._battery = null;
+        this._cancellable = new Gio.Cancellable();
+        Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, null, 'org.freedesktop.UPower',
+            '/org/freedesktop/UPower/devices/DisplayDevice', 'org.freedesktop.UPower.Device', this._cancellable, (_, result) => {
+                try {
+                    this._battery = Gio.DBusProxy.new_for_bus_finish(result);
+                } catch {
+                    // No such service, or we are gone already.
+                }
+            });
+    }
+
+    get _power() {
+        const read = name => this._battery?.get_cached_property(name)?.unpack();
+        // 1 = charging, 4 = full, 5 = waiting to charge
+        return read('IsPresent') && read('Type') === 2 ? {level: read('Percentage'), charging: [1, 4, 5].includes(read('State'))} : null;
     }
 
     // A look every five seconds while you are there, and none at all while you are not.
@@ -224,7 +267,7 @@ export class Overlay {
         this._lookedAt = Date.now();
         this._clockId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 5, () => {
             this._lookAtClock();
-            if (!this._clock.away)
+            if (!this._care.away)
                 return GLib.SOURCE_CONTINUE;
             this._clockId = 0;
             this._returnId = this._idleMonitor.add_user_active_watch(() => {
@@ -239,17 +282,22 @@ export class Overlay {
     _lookAtClock(now = Date.now(), idle = this._idleMonitor.get_idletime() / 1000) {
         const dt = (now - this._lookedAt) / 1000, {display} = global;
         this._lookedAt = now;
-        const what = this._clock.look(idle, dt, display.get_monitor_in_fullscreen(display.get_current_monitor()));
-        if (!what || this._hiders.size)
+        const battery = this._power, wish = this._care.look(idle, dt, {film: display.get_monitor_in_fullscreen(display.get_current_monitor()), battery});
+        if (!wish || this._hiders.size)
             return;
-        if (what === 'back')
-            this._brain.welcome();
-        else if (this._brain.remind(`${spell(Math.round(this._clock.worked / 60))}!`))
-            this._clock.asked();
+        const {kind, lines, treat} = wish;
+        if (kind === 'back' || kind === 'rested') {
+            this._brain.welcome(lines[0]);
+        } else if (this._brain.remind(lines, treat)) {
+            this._care.said(kind, battery);
+            if (kind === 'focus')
+                this._onFocusOver();
+        }
         this._wake();
     }
 
     _forgetClock() {
+        this._cancellable.cancel();
         if (this._clockId)
             GLib.source_remove(this._clockId);
         if (this._returnId)

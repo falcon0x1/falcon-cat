@@ -65,7 +65,7 @@ fi
 
 build=$(mktemp -d)
 gnome-extensions pack "$here/$uuid" --force --out-dir "$build" \
-    --extra-source=animals.js --extra-source=brain.js --extra-source=breaks.js --extra-source=coats.js --extra-source=dot.js \
+    --extra-source=animals.js --extra-source=brain.js --extra-source=breaks.js --extra-source=care.js --extra-source=coats.js --extra-source=dot.js \
     --extra-source=effects.js --extra-source=falcon.js --extra-source=overlay.js --extra-source=panel.js --extra-source=pictures.js --extra-source=pixel.js --extra-source=pointers.js \
     --extra-source=props.js --extra-source=rig.js --extra-source=scene.js --extra-source=shapes.js --extra-source=sounds.js --extra-source=surprises.js --extra-source=wheel.js \
     --extra-source=icons --extra-source=sounds

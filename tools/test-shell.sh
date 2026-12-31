@@ -38,7 +38,7 @@ for s in "${scenarios[@]}"; do
     out=$root/$s/out
     echo "== $s"
     cat "$out/report.txt"
-    grep -nE "falcon-cat@|JS ERROR|JS WARNING|overlay.js|brain.js|panel.js|pictures.js|rig.js|wheel.js|breaks.js|falcon.js|disposed|St-CRITICAL" "$out/shell.log" && status=1
+    grep -nE "falcon-cat@|JS ERROR|JS WARNING|overlay.js|brain.js|panel.js|pictures.js|rig.js|wheel.js|breaks.js|care.js|falcon.js|disposed|St-CRITICAL" "$out/shell.log" && status=1
     { grep -q "^FAIL" "$out/report.txt" || ! grep -q "^DONE" "$out/report.txt"; } && status=1
 done
 echo "output: $root"

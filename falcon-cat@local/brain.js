@@ -40,7 +40,7 @@ const READY_CLICKS = 3, READY_WINDOW = 1.2, READY_TIME = 0.9, READY_POSE = 0.2;
 const DOUBLE_CLICK = 0.4, SLAM_TIME = 0.5;
 const FRENZY_CLICKS = 5, FRENZY_LINGER = 0.45, FRENZY_SWAT_TIME = 0.19, TIRED_AFTER = 1.2, TIRED_TIME = 2.4;
 const PIN_AFTER = 0.7, JUMP_TIME = 0.55, PUZZLED_TIME = 1.2, GRUMPY_TIME = 1.4;
-const STRIKE = 12; // s it sits with its coffee and leaves the dot alone, to make you take a break
+const STRIKE = 12; // s it sits with its coffee and leaves the dot alone, when it has something to tell you
 const WORD_TIME = 0.9, WOBBLE_TIME = 0.7, NUDGE_TIME = 0.5;
 const SLAM_WORDS = ['BONK!', 'POW!', 'BAP!', 'GOTCHA!'], MISS_EVERY = [5, 9], FRIGHT_EVERY = 3;
 
@@ -105,7 +105,8 @@ export class CatBrain {
         this._climbs = true;
         this._window = null;
         this._strike = 0;
-        this._line = null; // what it will say next while it is at it
+        this._lines = []; // what it will still say while it is at it
+        this._strikeTreat = null;
         this._home = this._watch = null;
         this._random = random;
         this._surprises = new Surprises(this, random);
@@ -415,26 +416,28 @@ export class CatBrain {
     }
 
     /**
-     * Sit down with a coffee and stop chasing for a bit: you should have one too.
+     * Sit down, stop chasing for a bit and say something.
      *
-     * @param {string} text - how long you have been at it
+     * @param {string[]} lines - one after the other
+     * @param {string|null} treat - 'sip' to have a coffee with it
      * @returns {boolean} false if it is no good moment
      */
-    remind(text) {
+    remind(lines, treat = null) {
         if (this._home || this._held || this._hauling || this._silly || this._surprises.playing || this._strike)
             return false;
-        this._strike = STRIKE;
+        this._strike = treat ? STRIKE : STRIKE - 4;
+        this._strikeTreat = treat;
         this._post = {x: this._px, y: this._py};
-        this._line = text;
+        this._lines = [...lines];
         this._still = 0;
         this._slept = 0;
         return true;
     }
 
-    /** You are back from a break. */
-    welcome() {
+    /** Glad to see you. */
+    welcome(text) {
         this._proud = 2.4;
-        this._say('Hi!', 2);
+        this._say(text, 2);
     }
 
     /** Fully asleep for so long that nothing needs redrawing. */
@@ -592,10 +595,8 @@ export class CatBrain {
             this._strike = this._home ? 0 : Math.max(0, this._strike - dt);
             // To it the dot stays where it was.
             ({x: px, y: py} = this._post);
-            if (this._line && this._treat > 0.9 && !this._word.age) {
-                this._say(this._line, 3.6);
-                this._line = this._line === 'Break?' ? null : 'Break?';
-            }
+            if (this._lines.length && (this._strikeTreat ? this._treat : this._sit) > 0.9 && !this._word.age)
+                this._say(this._lines.shift(), 3.6);
         }
         this._sensePointer(dt, px, py);
         if (this._surprises.playing) {
@@ -1293,7 +1294,7 @@ export class CatBrain {
         const waiting = !this._surprises.playing && this._mood === 'busy' && this._moodAge > CHASE_DELAY &&
             !this._walking && !this._silly && !this._petLeft && !this._stretch && !this._held && !this._nap && !this._ball;
         this._chasing = this._ownTail || waiting && doing === 'tail' && this._moodAge < CHASE_DELAY + CHASE_TIME;
-        const strike = this._strike > 0.8 && !this._walking && !this._perch;
+        const strike = this._strike > 0.8 && this._strikeTreat && !this._walking && !this._perch;
         this._treating = strike || waiting && doing !== 'tail' && this._moodAge < TREAT_TIME && !this._perch && !this._swat;
         if (this._treating && !this._treat) {
             this._treatKind = strike ? 'sip' : doing;

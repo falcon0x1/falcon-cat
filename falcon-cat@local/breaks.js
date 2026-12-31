@@ -78,7 +78,7 @@ export class WorkClock {
             this._pause = 0;
             this._worked += dt;
         }
-        const due = this._asked ? this._asked + AGAIN : this._after;
+        const due = Math.max(this._after, this._asked ? this._asked + AGAIN : 0);
         return !film && this._worked >= due && (idle >= LULL && idle < 60 || this._worked >= due + OVERDUE) ? 'ask' : null;
     }
 
