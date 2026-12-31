@@ -12,8 +12,8 @@ const WHITE = [1, 1, 1], BLACK = [.06, .055, .08];
  * How it holds itself: where its middle is, how steeply it stands (radians), and where its head is
  * beyond that; h = height above the ground.
  */
-const STAND = {f: -3, h: 37, lean: .98, head: [15, 34], open: 0, fan: .1};
-const PERCH = {f: -4, h: 34, lean: 1.16, head: [12, 36], open: 0, fan: .05};
+const STAND = {f: -3, h: 37, lean: 1, head: [13, 32], open: 0, fan: .1};
+const PERCH = {f: -4, h: 34, lean: 1.16, head: [10, 33], open: 0, fan: .05};
 const LOW = {f: -3, h: 25, lean: .9, head: [14, 28], open: 0, fan: .15};     // down on its feet, a ball of feathers
 const SLEEP = {f: -3, h: 25, lean: .95, head: [13, 21], open: 0, fan: .15};
 const FLY = {f: -4, h: 50, lean: .12, head: [32, 11], open: 1, fan: .45};
@@ -29,8 +29,8 @@ const between = (a, b, k) => k <= 0 ? a : k >= 1 ? b : {
 
 // The outline of a wing, from the shoulder round the tip and back: spread [out, along the body], and folded
 // [along, out, towards the back]. From the tip on, these are the ends of feathers.
-const SPREAD = [[8, 15], [31, 25], [58, 18], [75, -4], [67, -15], [57, -21], [43, -24], [28, -25], [12, -22]];
-const FOLDED = [[17, 14, 5], [13, 21.5, -5], [-12, 20, -4], [-45, 8, 9], [-35, 6, 14], [-23, 6, 17], [-9, 7, 19], [5, 8, 18], [14, 9, 14]];
+const SPREAD = [[8, 16], [30, 27], [57, 19], [74, -5], [66, -16], [60, -22], [45, -25], [29, -27], [12, -24]];
+const FOLDED = [[19, 15, 4], [14, 24, -6], [-12, 23, -5], [-50, 5, 9], [-37, 5, 14], [-24, 6, 18], [-9, 8, 21], [6, 9, 20], [16, 10, 14]];
 const WRIST = 31, TIP = 3, GROWN = 1.1; // a falcon this size next to a cat
 
 const palettes = new WeakMap();
@@ -39,8 +39,8 @@ function palette(coat) {
     if (!p) {
         const {base, mark, belly, nose, line} = coat;
         p = {
-            under: mix(belly, base, .3), far: mix(base, line, .25), quill: mix(base, mark, .75), covert: mix(base, belly, .16),
-            foot: nose, shin: mix(nose, mark, .16), claw: mix(mark, BLACK, .6), beak: mix(mark, [.45, .5, .58], .45), mouth: [.72, .3, .32],
+            under: mix(belly, base, .3), far: mix(base, line, .25), quill: mix(base, mark, .75), covert: mix(base, WHITE, .16),
+            foot: nose, shin: mix(nose, mark, .16), claw: mix(mark, BLACK, .6), beak: mix(mark, [.56, .62, .72], .62), tip: mix(mark, BLACK, .5), hood: mix(mark, base, .16), brow: mix(mark, BLACK, .35), crown: mix(mark, base, .5), mouth: [.72, .3, .32],
             lid: mix(line, WHITE, .3), ring: mix(mark, BLACK, .5),
         };
         palettes.set(coat, p);
@@ -108,7 +108,7 @@ export function drawFalcon(cr, pose, coat) {
     const Bf = K.f + 13 * strike + 5 * lag, Bs = 3.2 * step * mv + happy * 2.5 * sin(t * 9) + crouch * 3 * sin(t * 17), Bh = K.h + mv * (1.6 * abs(step) + 2 * prance - 2 * weary);
     const bp = (a, s, d) => place(Bf + a * cl - d * sl, Bs + s, Bh + a * sl + d * cl);
     const A = dir(cl, 0, sl), S = dir(0, 1, 0), D = dir(-sl, 0, cl), C = bp(0, 0, 0);
-    const [ra, rs, rd] = [28, 20.5 * puff, 19.5 * puff], torso = surface(C, A, S, D, ra, rs, rd), torsoE = ell(C, sc(A, ra), sc(S, rs), sc(D, rd));
+    const [ra, rs, rd] = [29, 25 * puff, 23 * puff], torso = surface(C, A, S, D, ra, rs, rd), torsoE = ell(C, sc(A, ra), sc(S, rs), sc(D, rd));
 
     // --- head ---
     const hw = yaw + pose.headYaw * (1 - nap) * (1 - .6 * down) + preen * side0 * .8, hyaw = hw + (.72 - .3 * nap) * cos(hw);
@@ -128,7 +128,7 @@ export function drawFalcon(cr, pose, coat) {
     };
     const HF = wdir(1, 0, 0), HS = wdir(0, 1, 0), HU = wdir(0, 0, 1), hr = 1 + .05 * fright;
     const hp = (f, s, u, r = 0) => [H[0] + HF[0] * f + HS[0] * s + HU[0] * u, H[1] + HF[1] * f + HS[1] * s + HU[1] * u, H[2] + HF[2] * f + HS[2] * s + HU[2] * u, r];
-    const skull = surface(H, HF, HS, HU, 23.5 * hr, 25 * hr, 22.5 * hr), headE = ell(H, sc(HF, 23.5 * hr), sc(HS, 25 * hr), sc(HU, 22.5 * hr));
+    const skull = surface(H, HF, HS, HU, 23 * hr, 24.5 * hr, 21.5 * hr), headE = ell(H, sc(HF, 23 * hr), sc(HS, 24.5 * hr), sc(HU, 21.5 * hr));
 
     // --- paths ---
     // `e` makes it bigger all round: a rim is the same shape underneath, which is cheaper than a wide stroke.
@@ -224,22 +224,22 @@ export function drawFalcon(cr, pose, coat) {
         go([5, 8 * s, 3], loaf * (1 - nap)); go([5, 8 * s, 3], nap);
         const hip = bp(-13, 9 * s, -9), P = place(...p), knee = lerpN(hip, P, .45);
         // Three toes ahead, one behind; in the air they hang down and close.
-        const toes = [[-.55, 11], [0, 12.5], [.55, 11], [PI, 7]].map(([a, l]) => {
+        const toes = [[-.62, 8.5], [0, 10], [.62, 8.5], [PI, 5.5]].map(([a, l]) => {
             const f = cos(a) * l * (1 - .45 * grip), o = sin(a) * l * (1 - .4 * grip), low = kick ? -1 : 1;
-            const q = place(p[0] + f * cos(tilt), p[1] + o, p[2] + 1.5 * low + f * sin(tilt) - 5 * grip * low), z = place(p[0] + (f + (f > 0 ? 3.4 : -2.6) * (1 - .6 * grip)) * cos(tilt), p[1] + o * 1.22, p[2] + (f * sin(tilt) - (.4 + 9 * grip) * low));
+            const q = place(p[0] + f * cos(tilt), p[1] + o, p[2] + 1.5 * low + f * sin(tilt) - 5 * grip * low), z = place(p[0] + (f + (f > 0 ? 3.8 : -3) * (1 - .6 * grip)) * cos(tilt), p[1] + o * 1.22, p[2] + (f * sin(tilt) - (.4 + 9 * grip) * low));
             return [q, z];
         });
         return {s, hip, knee, P, toes, tucked: fly * (1 - skid), depth: P[2] * .4 + hip[2] * .6 - 60 * fly * (1 - skid), hidden: max(loaf, nap, smooth(.7, .95, fly * (1 - skid))) * .999, struck: own * live * smooth(.02, .2, w) * (1 - smooth(.72, .96, w))};
     });
-    const thighPath = (L, e = 0) => cone(L.hip, L.knee, 9.5 - 4 * L.tucked + e, 5 - 1.5 * L.tucked + e);
+    const thighPath = (L, e = 0) => cone(L.hip, lerpN(L.hip, L.P, .62 - .2 * L.struck), 11 - 5 * L.tucked - 2 * L.struck + e, 5.2 - 1.6 * L.tucked + e);
     const shinPath = L => { cr.moveTo(L.knee[0], L.knee[1]); cr.lineTo(L.P[0], L.P[1]); };
     const toePath = L => L.toes.forEach(([q]) => { cr.moveTo(L.P[0], L.P[1]); cr.lineTo(q[0], q[1]); });
 
     // --- beak ---
     const gape = clamp(max(pose.mouth, .35 * happy, .5 * down * bellyUp, preen * (.2 + .2 * nibble))), beak = {
-        upper: [hp(18, 0, -4.5), hp(27, 0, -4), hp(33.5, 0, -11)], lower: [hp(19, 0, -7 - 5 * min(1, 3 * gape)), hp(26, 0, -7 - 12.5 * gape)], ahead: 27 * HF[2] - 4 * HU[2] > 2, seen: HF[2] > -.62,
+        upper: [hp(18, 0, -4), hp(25.5, 0, -5.5), hp(28.5, 0, -13.5)], lower: [hp(18, 0, -8 - 4 * min(1, 3 * gape)), hp(24, 0, -8 - 11 * gape)], ahead: 27 * HF[2] - 4 * HU[2] > 2, seen: HF[2] > -.62,
     };
-    const beakPath = (e = 0) => { cone(beak.upper[0], beak.upper[1], 7 + e, 5 + e); cone(beak.upper[1], beak.upper[2], 5 + e, 1.3 + e); };
+    const beakPath = (e = 0) => { cone(beak.upper[0], beak.upper[1], 6 + e, 4.8 + e); cone(beak.upper[1], beak.upper[2], 4.8 + e, 1 + e); };
     const jawPath = (e = 0) => cone(...beak.lower, 4 + e, 2 + e);
 
     // ================= paint =================
@@ -329,28 +329,38 @@ export function drawFalcon(cr, pose, coat) {
         beakPath(LW); fill(pal.ring); beakPath(); fill(pal.beak);
         cr.save();
         beakPath(); cr.clip();
-        const m = lerpN(beak.upper[0], beak.upper[1], .3);
-        cr.newSubPath(); cr.arc(m[0], m[1], 7.6, 0, TAU); fill(pal.foot);
+        // Yellow at the root, dark at the point.
+        const m = beak.upper[2], n = lerpN(beak.upper[0], beak.upper[1], .1);
+        cr.newSubPath(); cr.arc(m[0], m[1], 4.6, 0, TAU); fill(pal.tip);
+        cr.newSubPath(); cr.arc(n[0], n[1] - 3.2, 5.8, 0, TAU); fill(pal.foot);
         cr.restore();
-        if (HF[2] > .1) for (const s of [1, -1]) { const q = hp(25, 2.6 * s, -1.5); cr.newSubPath(); cr.arc(q[0], q[1], .9, 0, TAU); fill(pal.ring, .8); }
+        if (HF[2] > .1) for (const s of [1, -1]) { const q = hp(22.5, 2.2 * s, .2); cr.newSubPath(); cr.arc(q[0], q[1], .8, 0, TAU); fill(pal.ring, .8); }
     };
     const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), smooth(0, .5, happy), .5 * weary, .6 * preen), arch = smooth(.4, 1, happy);
     const paintHead = () => {
         if (!beak.ahead && beak.seen) paintBeak();
-        oval(headE, LW); fill(line); oval(headE); fill(mark);
+        oval(headE, LW); fill(line); oval(headE); fill(pal.hood);
         cr.save();
         oval(headE); cr.clip();
         const patch = (Q, c) => { poly(skull.patch(spline(Q, 30, true))); fill(c); };
+        // A lighter crown with a few feathers in it.
+        const crown = [];
+        for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; crown.push([.02 + .62 * cos(a), .6 * sin(a), 1]); }
+        patch(crown, pal.crown);
+        for (const [a, b] of [[.42, 0], [.12, .3], [.12, -.3], [-.2, 0], [-.45, .32], [-.45, -.32]]) {
+            const v = skull.facing(a, b, .85);
+            if (v > .2) { trace([skull.on(a - .1, b - .09, .85), skull.on(a - .2, b, .85), skull.on(a - .1, b + .09, .85)]); stroke(pal.hood, 1.7, smooth(.2, .45, v)); }
+        }
         // White cheeks and throat, and the dark stripe down from the eye.
-        patch([[.98, .12, -.05], [.85, .5, -.05], [.45, .93, .1], [-.05, .98, -.05], [-.2, .75, -.65], [.1, 0, -1], [-.2, -.75, -.65], [-.05, -.98, -.05], [.45, -.93, .1], [.85, -.5, -.05], [.98, -.12, -.05]], belly);
-        for (const s of [1, -1]) patch([[.8, .36 * s, .2], [.62, .74 * s, .15], [.62, .72 * s, -.35], [.56, .6 * s, -.72], [.7, .47 * s, -.5], [.82, .42 * s, -.15]], mark);
+        patch([[.98, .12, 0], [.86, .5, -.06], [.5, .87, 0], [.12, .98, .08], [-.12, .93, -.2], [-.2, .72, -.65], [.1, 0, -1], [-.2, -.72, -.65], [-.12, -.93, -.2], [.12, -.98, .08], [.5, -.87, 0], [.86, -.5, -.06], [.98, -.12, 0]], belly);
+        for (const s of [1, -1]) patch([[.8, .4 * s, .2], [.5, .84 * s, .2], [.54, .82 * s, -.14], [.5, .7 * s, -.62], [.62, .62 * s, -.5], [.78, .5 * s, -.2]], pal.hood);
         cr.restore();
-        const rings = coat.eyes === 'rings', EW = .345, EV = .4;
+        const rings = coat.eyes === 'rings', EW = .36, EV = .43;
         const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink);
         // Falcons always look a little stern: the inner end of the lid is lower.
         const brow = (x, s) => .98 + .22 * x * s + angry * (.62 * x * s - .55);
         for (const s of [1, -1]) {
-            const E = skull.frame(s * .58, .12), show = smooth(.2, .38, E.facing);
+            const E = skull.frame(s * .6, .1), show = smooth(.2, .38, E.facing);
             if (show <= 0) continue;
             const disc = (x0, y0, rx, ry, n, m = 1) => {
                 const P = [];
@@ -358,23 +368,29 @@ export function drawFalcon(cr, pose, coat) {
                 poly(P);
             };
             if (blink < .97) {
-                disc(0, 0, 1.22, 1.22, 24, 1.22); fill(pal.foot, show);
-                disc(0, 0, 1, 1, 24); fill(pal.ring, show);
-                disc(0, 0, .9, .9, 24); fill(coat.eye, show);
-                const wide = max(fright, clamp(pose.wild) * fly * .6), r = rings ? .52 : .7 * (1 - .45 * wide);
+                disc(0, 0, 1.12, 1.12, 24, 1.12); fill(pal.foot, show);
+                disc(0, 0, .97, .97, 24); fill(mix(coat.eye, BLACK, .45), show);
+                disc(0, -.12, .82, .78, 22); fill(coat.eye, show);
+                const wide = max(fright, clamp(pose.wild) * fly * .6), r = rings ? .52 : .74 * (1 - .45 * wide);
                 disc(0, 0, r, r * 1.05, 20); fill(BLACK, show * (1 - dizzy));
-                disc(-.28, .36, .27, .26, 12); fill(WHITE, show * (1 - dizzy));
-                disc(.3, -.36, .13, .12, 10); fill(WHITE, show * .85 * (1 - dizzy));
+                disc(-.28, .3, .34, .33, 14); fill(WHITE, show * (1 - dizzy));
+                disc(.32, -.38, .17, .16, 10); fill(WHITE, show * .85 * (1 - dizzy));
                 if (dizzy > 0) {
                     const P = [];
                     for (let i = 0; i <= 26; i++) { const k = i / 26, a = s * (k * 2.2 * TAU - t * 7); P.push(E.at(EW * .82 * k * cos(a), EV * min(.82 * k * sin(a), lid(.82 * k * cos(a))))); }
                     trace(P); stroke(BLACK, 2, show * dizzy);
                 }
             }
+            if (blink < .97 && !happy) {
+                // The heavy brow of a hunter.
+                const P = [];
+                for (let i = 0; i <= 10; i++) { const x = (i / 5 - 1) * 1.12; P.push(E.at(EW * x, EV * 1.12 * min(lid(clamp(x / 1.12, -1, 1)), brow(x, s) / 1.12))); }
+                trace(P); stroke(pal.brow, 2.6, show);
+            }
             if (blink > 0) {
                 const P = [];
                 for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(1.03 * EW * x, EV * lerp(max(low(x), lid(x)), .75 * rim(x) - .45, arch))); }
-                trace(P); stroke(pal.foot, 3, show * smooth(.55, .95, blink));
+                trace(P); stroke(pal.foot, 2.4, show * smooth(.55, .95, blink));
             }
         }
         if (beak.ahead) paintBeak();
