@@ -4,6 +4,8 @@ Your mouse pointer becomes a dot, and a small cat, or a falcon, chases it around
 It is a GNOME Shell extension for GNOME 50, and works on Wayland. There is also a
 [version for Windows](#windows).
 
+**[Try it on the website](https://falcon0x1.github.io/falcon-cat/)**, without installing anything.
+
 ![The cats and the falcons](docs/coats.png)
 
 ## Install

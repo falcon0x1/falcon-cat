@@ -14,6 +14,9 @@ body { margin: 0; }
 .site > nav a { pointer-events: auto; text-decoration: none; font-weight: 700; }
 .site > nav .logo { margin-right: auto; }
 .site > nav .logo, .quiet-link { padding: 9px 16px; border-radius: 12px; background: var(--ink); color: var(--light); }
+.star { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 12px; background: var(--ink); color: var(--light); font-weight: 700; text-decoration: none; }
+.star svg { width: 18px; height: 18px; fill: var(--eye); }
+.star:hover { background: var(--lift); }
 .get { display: inline-block; padding: 9px 18px; border-radius: 12px; background: var(--eye); color: #17161c !important; font-weight: 700; text-decoration: none; }
 .get:hover { background: color-mix(in oklab, var(--eye), #fff 30%); }
 .get.big { font-size: 20px; padding: 13px 24px; border-radius: 14px; }
@@ -76,6 +79,9 @@ body { margin: 0; }
 .download h3 { margin: 0; font-size: 34px; line-height: 1.1; }
 .download li p { color: var(--soft); max-width: 44ch; }
 .download li > :last-child { min-width: 236px; text-align: center; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-top: 32px !important; font-size: 20px; }
+.ask .star { background: var(--lift); }
+.ask .star:hover { background: #3a4364; }
 .soon { font-weight: 700; font-size: 20px; color: var(--soft); }
 .questions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 28px 5vw; }
 .questions h2 { font-size: clamp(38px, 4.6vw, 68px); }
@@ -87,7 +93,8 @@ details { border-bottom: 2px solid var(--lift); }
 @media (max-width: 760px) {
   .hero { grid-template-columns: 1fr; padding-top: 84px; gap: 16px; }
   .pitch { gap: 14px; }
-  .quiet-link { display: none; }
+  .quiet-link, nav .star span { display: none; }
+  .site > nav { gap: 10px; }
   .plate { bottom: 12px; padding: 14px 18px 18px; border-radius: 18px; }
   .plate .clock { font-size: 40px; }
   .words { margin-top: 6px; }

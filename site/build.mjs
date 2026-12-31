@@ -10,7 +10,7 @@ const read = (...path) => readFileSync(join(...path), 'utf8');
 
 rmSync(dist, {recursive: true, force: true});
 mkdirSync(join(dist, 'cat'), {recursive: true});
-for (const file of ['main.js', 'pet.js', 'style.css'])
+for (const file of ['main.js', 'pet.js', 'style.css', 'card.png', 'icon.svg'])
     cpSync(join(here, 'src', file), join(dist, file));
 cpSync(join(app, 'cairo.js'), join(dist, 'cairo.js'));
 cpSync(join(root, 'falcon-cat@local', 'sounds'), join(dist, 'sounds'), {recursive: true});
