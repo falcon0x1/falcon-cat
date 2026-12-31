@@ -26,16 +26,16 @@ const NARROW = [[0, .55, .88], [2.4, .85, .84], [4, .85, .84, 1], [4.15, .85, .8
 
 // How large (of the width, at most), who, and what it does all day.
 const ACTS = {
-    chase: {coat: 'midnight', big: 180, at: (t, s) => along(s.narrow ? NARROW : HUNT, t)},
+    chase: {coat: 'midnight', big: 115, at: (t, s) => along(s.narrow ? NARROW : HUNT, t)},
     wait: {
-        coat: 'calico', big: 200,
+        coat: 'calico', big: 125,
         start: s => s.pet.brain.setWaits(['sip']),
         at: (t, s) => [s.narrow ? .72 : .84, s.line],
         step: s => { s.pet.kind = s.own ? null : 'busy'; s.pet.brain.setMood(s.pet.kind); },
     },
-    panel: {coat: 'siamese', big: 120, at: (t, s) => [(s.home.x + 180) / s.w, (s.home.y + 260) / s.h]},
+    panel: {coat: 'siamese', big: 90, at: (t, s) => [(s.home.x + 180) / s.w, (s.home.y + 260) / s.h]},
     story: {
-        coat: 'marmalade', big: 175, at: (t, s) => [s.narrow ? .7 : .72, .86],
+        coat: 'marmalade', big: 115, at: (t, s) => [s.narrow ? .7 : .72, .86],
         step: (s, t) => {
             if (t > s.next && !s.pet.brain.prop && !s.own) {
                 s.pet.brain.surprise(['box', 'mouse', 'present'][s.count++ % 3]);
@@ -44,14 +44,14 @@ const ACTS = {
         },
     },
     break: {
-        coat: 'tuxedo', big: 190, at: (t, s) => [(s.narrow ? .6 : .74) + (s.pet.brain.word.age || s.pet.brain._act?.flat ? (s.narrow ? .12 : .1) * Math.sin(t * 1.5) : 0), .86],
+        coat: 'tuxedo', big: 120, at: (t, s) => [(s.narrow ? .6 : .74) + (s.pet.brain.word.age || s.pet.brain._act?.flat ? (s.narrow ? .12 : .1) * Math.sin(t * 1.5) : 0), .86],
         step: (s, t) => {
             if (t > s.next && s.pet.brain.remind(['50 min!', 'Break?'], 'sip', true))
                 s.next = t + 24;
         },
     },
-    seat: {coat: 'midnight', big: 145, at: (t, s) => [(s.home.x + s.home.width / 2 + 200 * Math.sin(t / 3)) / s.w, (s.home.y + 200) / s.h]},
-    sleep: {coat: 'midnight', big: 165, at: (t, s) => [s.narrow ? .8 : .7, s.line], start: s => { for (let i = 0; i < 1500; i++) s.pet.step(1 / 30, s.x, s.y); }},
+    seat: {coat: 'midnight', big: 100, at: (t, s) => [(s.home.x + s.home.width / 2 + 200 * Math.sin(t / 3)) / s.w, (s.home.y + 200) / s.h]},
+    sleep: {coat: 'midnight', big: 110, at: (t, s) => [s.narrow ? .8 : .7, s.line], start: s => { for (let i = 0; i < 1500; i++) s.pet.step(1 / 30, s.x, s.y); }},
 };
 
 const you = {x: 0, y: 0, until: 0, held: false};
@@ -76,7 +76,7 @@ class Scene {
         this.w = band.clientWidth;
         this.h = band.clientHeight;
         this.narrow = innerWidth <= 860;
-        const size = Math.min(act.big, this.narrow ? act.big * .72 : this.w * act.big / 1300);
+        const size = Math.min(act.big, this.narrow ? act.big * .8 : this.w * act.big / 1300);
         const {brain} = pet, panel = act === ACTS.panel;
         pet.wear({...START, ...panel ? settings : {}, coat: panel ? settings.coat : act.coat, size: 100}, size / 100);
         brain.setArea({x: 0, y: this.h * .4, width: this.w, height: this.h * .58});
