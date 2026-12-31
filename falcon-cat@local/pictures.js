@@ -74,7 +74,8 @@ const STICKERS = {
         const box = {tilt: .07 * jolt, flap: .5 * jolt, squash: .05 * jolt, paw: 0, pawAngle: 0};
         prop(cr, 'box', box, coat, false);
         cr.save();
-        for (const [i, [x, y]] of [[-60, -200], [60, -200], [60, -46], [43, -46], [43, 0], [-43, 0], [-43, -46], [-60, -46]].entries())
+        // The slope at the top is on purpose: see scene.js.
+        for (const [i, [x, y]] of [[-60, -200], [60, -201], [60, -46], [43, -46], [43, 0], [-43, 0], [-43, -46], [-60, -46]].entries())
             i ? cr.lineTo(x, y) : cr.moveTo(x, y);
         cr.closePath();
         cr.clip();

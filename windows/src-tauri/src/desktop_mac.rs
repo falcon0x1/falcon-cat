@@ -279,8 +279,9 @@ pub fn watch(app: AppHandle, mouse: Arc<Mouse>) {
                         here = now;
                         *WHERE.lock().unwrap() = now;
                         if let Some(cat) = app.get_webview_window("cat") {
-                            let _ = cat.set_position(PhysicalPosition::new(screen.all.x, screen.all.y));
+                            // In this order: a window grows upwards there, so a new size moves its top.
                             let _ = cat.set_size(PhysicalSize::new(screen.all.width as u32, screen.all.height as u32));
+                            let _ = cat.set_position(PhysicalPosition::new(screen.all.x, screen.all.y));
                             let _ = cat.show();
                         }
                         let _ = app.emit("desktop", (screen.all.x, screen.all.y));

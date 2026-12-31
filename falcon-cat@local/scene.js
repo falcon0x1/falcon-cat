@@ -19,8 +19,10 @@ export function paintScene(cr, brain, coat) {
     if (brain.boxed) {
         // props.js draws the box; this is what sticks out of it.
         cr.save();
+        // One edge has to slope, out of sight: with right angles only, cairo keeps a clip as a list of boxes,
+        // and aborts, GNOME Shell and all, when Pixel's squares fall exactly on the pixels of the screen.
         cr.moveTo(-100, -200);
-        cr.lineTo(100, -200);
+        cr.lineTo(100, -201);
         for (const [x, y] of [[100, -46], [43, -46], [43, 0], [-43, 0], [-43, -46], [-100, -46]])
             cr.lineTo(x, y);
         cr.closePath();
