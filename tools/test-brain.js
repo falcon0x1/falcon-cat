@@ -212,4 +212,15 @@ for (const [size, winged] of [[48, false], [96, false], [200, false], [96, true]
   out = live({breaks: '50', eyes: true}, 40, undefined, noon, 25); ok(out.startsWith('focus@25') && !/break/.test(out), `  and it tells you when the time is up (${out})`);
   out = live({breaks: '50', eyes: true, water: true}, 180, () => ({film: true})); ok(!out, '  nor in a film'); }
 { const c = make(); c.run(2); ok(c.b.remind(['Look away!', '20 seconds']), 'it can speak without a coffee'); const words = new Set(); let sip = 0; c.run(9, () => { words.add(c.b.word.age ? c.b.word.text : ''); sip = Math.max(sip, c.b.pose.sip); }); ok(!sip && words.has('Look away!') && words.has('20 seconds'), `  (${[...words].join(' | ')})`); }
+for (const [i, name] of ['rides on the dot', 'pulls at the dot', 'dies of overwork'].entries()) {
+  const c = make(); c.b._skits = i; c.run(2); c.b.remind(['50 min!', 'Break?'], 'sip', true);
+  const words = new Set(), sum = {sip: 0, roll: 0, tug: 0, near: 0, bad: 0}; let sat = 0;
+  const watch = () => { const p = c.b.pose; words.add(c.b.word.age ? c.b.word.text : ''); for (const key of ['sip', 'roll', 'tug']) sum[key] = Math.max(sum[key], p[key]); if (Object.values(p).some(v => !Number.isFinite(v))) sum.bad++; };
+  c.run(3, watch); c.run(3, t => { watch(); const at = [500 + 300 * Math.sin(t * 2), 500]; sat = t > 0.4 ? Math.max(sat, Math.abs(c.b.x - at[0])) : 0; return at; });
+  c.run(12, watch);
+  ok(!sum.bad && sum.sip > 0.9 && words.has('50 min!') && words.has('Break?') && [sat < 60, sum.tug > 0.9 && sum.roll > 0.4, sum.roll > 0.4][i], `it ${name}, then has a coffee (${[...words].filter(Boolean).join(' ')})`);
+  c.run(6); c.run(2, t => [500 + 200 * t, 500]); ok(!c.b._skit && !c.b._strike && Math.abs(c.b.x - 900) < 200, '  and comes along again');
+}
+{ const c = make(); c.run(2); c.b.remind(['50 min!', 'Break?'], 'sip', true); c.run(2); c.b.press(); c.run(0.2); c.b.release(); c.run(0.5); c.b.setHome({x: 100, y: 200, width: 300, flat: false}); c.run(4); ok(!c.b._skit && c.b.pose.aloft === 0, 'the panel ends it at once'); }
+{ const c = make(); c.b.setFunny(false); c.run(2); c.b.remind(['50 min!', 'Break?'], 'sip', true); ok(!c.b._skit && c.b._strike, 'without funny clicks it just has the coffee'); }
 print(failed ? `${failed} FAILED` : 'all passed'); System.exit(failed ? 1 : 0);

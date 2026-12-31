@@ -4,6 +4,7 @@
 //
 // Distances are stage pixels unless a name ends in U ("cat units": 100 = its height).
 
+import {SKITS} from './skits.js';
 import {Surprises} from './surprises.js';
 
 const TAU = Math.PI * 2;
@@ -107,6 +108,8 @@ export class CatBrain {
         this._strike = 0;
         this._lines = []; // what it will still say while it is at it
         this._strikeTreat = null;
+        this._skit = this._act = null; // the comedy before a break, and what it has the cat do
+        this._skits = 0;
         this._home = this._watch = null;
         this._random = random;
         this._surprises = new Surprises(this, random);
@@ -420,13 +423,22 @@ export class CatBrain {
      *
      * @param {string[]} lines - one after the other
      * @param {string|null} treat - 'sip' to have a coffee with it
+     * @param {boolean} show - make a scene first, see skits.js
      * @returns {boolean} false if it is no good moment
      */
-    remind(lines, treat = null) {
-        if (this._home || this._held || this._hauling || this._silly || this._surprises.playing || this._strike)
+    remind(lines, treat = null, show = false) {
+        if (this._skit || this._home || this._held || this._hauling || this._silly || this._surprises.playing || this._strike)
             return false;
         this._strike = treat ? STRIKE : STRIKE - 4;
         this._strikeTreat = treat;
+        if (show && this._joking) {
+            this._strike = 0;
+            this._perch = null;
+            this._petLeft = this._groom = this._yawn = this._stretch = this._pats = this._swat = this._stalk = 0;
+            this._act = {pose: {}, look: () => this._yaw, sit: 0, legs: 0, flat: 0};
+            this._skit = SKITS[this._skits++ % SKITS.length](this, this._act, lines[0]);
+            lines = lines.slice(1);
+        }
         this._post = {x: this._px, y: this._py};
         this._lines = [...lines];
         this._still = 0;
@@ -447,7 +459,7 @@ export class CatBrain {
 
     /** How often the picture is worth updating. Infinity = every display frame. */
     get fps() {
-        if (this._surprises.playing || this.prop || this._strike)
+        if (this._surprises.playing || this.prop || this._strike || this._skit)
             return Infinity;
         if (this.dormant)
             return 0;
@@ -465,6 +477,11 @@ export class CatBrain {
     press() {
         if (this._home)
             return;
+        if (this._skit) {
+            this._soft.squish.v += 3; // it has no paw free
+            this._burst = 0.001;
+            return;
+        }
         if (!this._surprises.stubborn)
             this._surprises.stop();
         this._held = true;
@@ -539,7 +556,7 @@ export class CatBrain {
     }
 
     meow() {
-        if (this._home)
+        if (this._home || this._skit)
             return;
         this._surprises.stop();
         this._disturb();
@@ -599,6 +616,10 @@ export class CatBrain {
                 this._say(this._lines.shift(), 3.6);
         }
         this._sensePointer(dt, px, py);
+        if (this._skit) {
+            this._perform(dt);
+            return;
+        }
         if (this._surprises.playing) {
             if (!this._home && !this._surprises.stubborn && this._surprises.strayed > 40 * this._k)
                 this._surprises.stop();
@@ -622,6 +643,36 @@ export class CatBrain {
         this._soften(dt);
     }
 
+    // One step of the comedy. It moves the cat; this lets the rest of the body follow.
+    _perform(dt) {
+        const act = this._act;
+        this._still = Math.min(this._still, 3);
+        this._slept = this._petLeft = 0;
+        this._strokes.length = this._turns.length = 0;
+        this._walking = false;
+        this._vx = this._vy = 0;
+        if (this._home || this._skit.next(dt).done) {
+            this._skit = this._act = null;
+            this._aloft = 0;
+            this._strike = STRIKE - 2;
+            this._post = {x: this._px, y: this._py};
+            return;
+        }
+        this._yaw = wrap(this._yaw + clamp(wrap(act.look() - this._yaw) * (1 - Math.exp(-11 * dt)), -12 * dt, 12 * dt));
+        this._stride += act.legs * dt;
+        this._stride -= Math.floor(this._stride);
+        for (const gait of ['_moving', '_run', '_rush', '_sneak', '_prance', '_weary', '_trot', '_bound', '_wild', '_fly'])
+            this[gait] = ease(this[gait], 0, 12, dt);
+        this._sit = toward(this._sit, act.sit, dt * 6);
+        this._nap = toward(this._nap, 0, dt * 6);
+        this._loaf = toward(this._loaf, 0, dt * 6);
+        this._headYaw = ease(this._headYaw, 0, 8, dt);
+        this._headPitch = ease(this._headPitch, -0.2, 8, dt);
+        this._oneShots(dt);
+        this._soften(dt);
+        this._fidget(dt);
+    }
+
     // Up, along and down again. It beats its wings hardest to get away, and glides when it has speed.
     _soar(dt) {
         if (!this._winged)
@@ -641,7 +692,7 @@ export class CatBrain {
     _soften(dt) {
         const s = this._soft, k = this._k;
         // Left in the air when a story broke off.
-        if (this._aloft && !this._surprises.playing) {
+        if (this._aloft && !this._surprises.playing && !this._skit) {
             const fall = Math.min(this._aloft, 420 * dt);
             this._aloft -= fall;
             this.y += fall * k;
@@ -1457,6 +1508,7 @@ export class CatBrain {
             fly: this._fly,
             flap: this._flap,
             glide: this._glide,
+            ...this._act?.pose,
         };
     }
 
@@ -1489,7 +1541,7 @@ export class CatBrain {
     /** How flat the dot is, from being hit or held: 0 = round, negative = stretched upwards. */
     get squash() {
         const w = this._wobble;
-        return (w ? 0.42 * (1 - w) ** 2 * Math.cos(w * 21) : 0) + 0.3 * (this._pinned ? 1 : 0);
+        return (w ? 0.42 * (1 - w) ** 2 * Math.cos(w * 21) : 0) + 0.3 * (this._pinned || this._act?.flat ? 1 : 0);
     }
 
     /** 0..1 progress of the little lines round a dot it has patted, 0 = none. */

@@ -836,21 +836,22 @@ export default class Driver extends Extension {
             ok(!brain._strike, 'fifty minutes are not up yet');
             work(120);
             work(5, 4);
-            ok(brain._strike > 0, 'asks for a break in the next lull');
+            ok(!!brain._skit, 'asks for a break in the next lull');
             const said = new Set();
-            let sip = 0;
-            const [x, y] = [brain.x, brain.y];
-            for (let i = 0; i < 9; i++) {
+            let sip = 0, rode = Infinity;
+            for (let i = 0; i < 36 && sip < 1; i++) {
                 await move(700 + 300 * (i % 2), 500, 250);
                 await sleep(250);
                 if (brain.word.age)
                     said.add(brain.word.text);
-                if (i === 3)
+                if (brain._act?.flat)
+                    rode = Math.min(rode, Math.abs(brain.x - brain._px));
+                if (i === 5)
                     await shot('b-break');
                 sip = Math.max(sip, pose().sip);
             }
-            ok(sip === 1 && said.has('51 min!') && Math.hypot(brain.x - x, brain.y - y) < 40, `sits down with a coffee and leaves the dot alone (${[...said]})`);
-            for (let i = 0; i < 40 && brain._strike; i++)
+            ok(rode < 40 && sip === 1 && said.has('51 min!'), `rides on the dot, then sits down with a coffee (${[...said]})`);
+            for (let i = 0; i < 60 && (brain._strike || brain._skit); i++)
                 await sleep(300);
             o._lookAtClock(t += 5000, 400);
             ok(o._care.away && o._care.worked === 0, 'being away starts it afresh');
@@ -860,7 +861,7 @@ export default class Driver extends Extension {
             await shot('b-back');
             settings.set_string('break-after', 'off');
             work(3 * 3600);
-            ok(!brain._strike, 'never, if you say so');
+            ok(!brain._strike && !brain._skit, 'never, if you say so');
         };
 
         // The rest of what it does for you, with the clock in our hands.

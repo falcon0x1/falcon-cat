@@ -116,6 +116,7 @@ export function drawWord(cr, word, age, colour, edge) {
     cr.setSourceRGB(...colour);
     cr.moveTo(-width / 2 - xBearing, 0);
     cr.showText(word);
+    cr.newPath(); // the pen still stands behind the word
     cr.popGroupToSource();
     cr.paintWithAlpha(alpha);
     cr.restore();

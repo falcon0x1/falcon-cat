@@ -5,7 +5,7 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, '..'), dist = join(here, 'dist'), app = join(root, 'windows', 'src');
-const SHARED = ['animals.js', 'brain.js', 'breaks.js', 'care.js', 'coats.js', 'dot.js', 'effects.js', 'falcon.js', 'pictures.js', 'pixel.js', 'pointers.js', 'props.js', 'rig.js', 'scene.js', 'sounds.js', 'surprises.js'];
+const SHARED = ['animals.js', 'brain.js', 'breaks.js', 'care.js', 'coats.js', 'dot.js', 'effects.js', 'falcon.js', 'pictures.js', 'pixel.js', 'pointers.js', 'props.js', 'rig.js', 'scene.js', 'skits.js', 'sounds.js', 'surprises.js'];
 const read = (...path) => readFileSync(join(...path), 'utf8');
 
 rmSync(dist, {recursive: true, force: true});

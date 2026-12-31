@@ -288,7 +288,7 @@ export class Overlay {
         const {kind, lines, treat} = wish;
         if (kind === 'back' || kind === 'rested') {
             this._brain.welcome(lines[0]);
-        } else if (this._brain.remind(lines, treat)) {
+        } else if (this._brain.remind(lines, treat, kind === 'break')) {
             this._care.said(kind, battery);
             if (kind === 'focus')
                 this._onFocusOver();
