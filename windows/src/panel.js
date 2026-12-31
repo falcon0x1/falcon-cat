@@ -118,6 +118,8 @@ function turnTo(more) {
     $('home').hidden = $('footer').hidden = $('show').parentNode.hidden = more;
     $('more').scrollTop = 0;
     $('title').textContent = more ? 'More settings' : coatById(state.coat).name;
+    if (more)
+        drawOptions();
     animate();
 }
 $('open-more').onclick = () => turnTo(true);
@@ -151,7 +153,7 @@ addEventListener('keydown', e => {
 addEventListener('contextmenu', e => e.preventDefault());
 
 // ---- what is chosen
-let state = null, drawn = '', coat = null;
+let state = null, drawn = '', faces = '', dressed = '', coat = null;
 
 // ---- the living pictures
 const mouse = {x: 0, y: 0, here: false};
@@ -160,23 +162,30 @@ document.documentElement.addEventListener('pointerleave', () => { mouse.here = f
 
 const heads = [...document.querySelectorAll('.cat')].map((button, i) => ({button, portrait: new Portrait(button.dataset.id, i), drawn: ''}));
 
-function drawScenes(t, dt) {
+const scenes = [
+    ...['small', 'big'].map(id => [$(id), SIZE_PICTURES[id]]),
+    ...[...document.querySelectorAll('.mood')].map(b => [b.firstChild, MOOD_PICTURES[b.dataset.id]]),
+    ...[...document.querySelectorAll('.sticker')].map(s => [s.querySelector('canvas'), SURPRISE_PICTURES[s.dataset.id]]),
+];
+let turn = 0;
+
+function drawScenes(t, dt, all = false) {
     for (const head of heads) {
         const {left, top, width} = head.button.getBoundingClientRect(), dx = mouse.x - left - width / 2, dy = mouse.y - top - width / 2;
-        if (head.portrait.look(t, dt, mouse.here ? {dx, dy, over: Math.hypot(dx, dy) < width / 2} : null) || head.drawn !== drawn) {
-            head.drawn = drawn;
+        if (head.portrait.look(t, dt, mouse.here ? {dx, dy, over: Math.hypot(dx, dy) < width / 2} : null) || head.drawn !== faces) {
+            head.drawn = faces;
             paint(head.button.firstChild, head.portrait, state);
         }
     }
-    for (const id of ['small', 'big'])
-        paint($(id), SIZE_PICTURES[id], coat, t);
-    for (const b of document.querySelectorAll('.mood'))
-        paint(b.firstChild, MOOD_PICTURES[b.dataset.id], coat, t);
-    for (const s of document.querySelectorAll('.sticker'))
-        paint(s.querySelector('canvas'), SURPRISE_PICTURES[s.dataset.id], coat, t);
+    // A third of the others at a time, so that no moment has to do it all.
+    turn = (turn + 1) % 3;
+    scenes.forEach(([canvas, picture], i) => {
+        if (all || i % 3 === turn)
+            paint(canvas, picture, coat, t);
+    });
 }
 
-// 30 pictures a second, and none at all while nobody can see them.
+// Every picture some 20 times a second, and none at all while nobody can see them.
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let open = true, last = 0, ticking = false;
 function tick(now) {
@@ -184,7 +193,7 @@ function tick(now) {
     if (!ticking)
         return;
     requestAnimationFrame(tick);
-    if (now - last < 31)
+    if (now - last < 15)
         return;
     drawScenes(now / 1000, Math.min(.1, (now - last) / 1000));
     last = now;
@@ -237,12 +246,23 @@ function show(next) {
         usable(document.querySelector(`[data-row=${key}]`), yes);
 
     animate();
-    // The other pictures only change with the looks of the cat.
+    // The heads do not change with the cat you choose, and the other pictures only with its looks.
+    faces = JSON.stringify([state.eyes, state.outline, devicePixelRatio]);
     const looks = JSON.stringify([state.coat, state.eyes, state.outline, devicePixelRatio]);
     if (looks === drawn)
         return;
     drawn = looks;
-    drawScenes(1, 0);
+    if (!ticking || first)
+        drawScenes(1, 0, true);
+    if (!$('more').hidden)
+        drawOptions();
+}
+
+/** The pictures under More settings, once somebody looks at them. */
+function drawOptions() {
+    if (dressed === drawn)
+        return;
+    dressed = drawn;
     for (const b of document.querySelectorAll('.option.dot'))
         paint(b.firstChild, dotPicture(b.dataset.id), coat);
     for (const b of document.querySelectorAll('.option.picture'))

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Falcon Cat</title>
 <meta name="description" content="Your pointer becomes a dot, and a cat hunts it all day. A small free app for Windows and GNOME.">
@@ -16,7 +17,6 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A black cat with an iced coffee next to the words: There’s a cat after your mouse.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..900&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panel.css">
 </head>
@@ -41,11 +41,11 @@
 
     <div class="desk" aria-hidden="true">
       <div class="glass">
+        <div class="sky"></div>
+        <svg class="wall stars" viewBox="0 0 1600 1000"><path d="M150 120h5v5h-5zM420 70h4v4h-4zM610 210h5v5h-5zM800 90h6v6h-6zM980 60h4v4h-4zM1130 190h5v5h-5zM1330 80h5v5h-5zM1510 230h6v6h-6zM280 260h4v4h-4zM720 330h4v4h-4zM1420 340h4v4h-4zM60 320h5v5h-5z"/></svg>
+        <i class="sun"></i>
+        <svg class="moon" viewBox="-70 -70 140 140"><path d="M0-62a66 66 0 1 0 58 94A54 54 0 1 1 0-62z"/></svg>
         <svg class="wall" viewBox="0 0 1600 1000" preserveAspectRatio="none">
-          <path class="sky" d="M0 0H1600V1000H0z"/>
-          <g class="stars"><path d="M150 120h5v5h-5zM420 70h4v4h-4zM610 210h5v5h-5zM800 90h6v6h-6zM980 60h4v4h-4zM1130 190h5v5h-5zM1330 80h5v5h-5zM1510 230h6v6h-6zM280 260h4v4h-4zM720 330h4v4h-4zM1420 340h4v4h-4zM60 320h5v5h-5z"/></g>
-          <circle class="sun" r="78"/>
-          <path class="moon" d="M0-62a66 66 0 1 0 58 94A54 54 0 1 1 0-62z"/>
           <path class="far" d="M0 640 170 520 310 610 520 430 700 600 880 500 1050 630 1260 460 1440 600 1600 520V1000H0z"/>
           <path class="mid" d="M0 760Q220 640 460 730T900 720t380 10 320-60v330H0z"/>
           <path class="near" d="M0 880Q300 770 640 850T1240 830t360 0v170H0z"/>
@@ -73,6 +73,7 @@
           </div>
         </section>
 
+        <div class="shade"></div>
         <div class="bar">
           <i class="app"></i><i class="app"></i><i class="app"></i>
           <span class="tray"><svg viewBox="0 0 24 24"><path d="M4 3.5 9 7h6l5-3.5V15a8 7 0 0 1-16 0zM8 12.5a1.4 1.8 0 1 0 2.800 0 1.400 1.800 0 1 0-2.800 0zM13.200 12.500a1.400 1.800 0 1 0 2.800 0 1.400 1.800 0 1 0-2.800 0z" fill-rule="evenodd"/></svg></span>

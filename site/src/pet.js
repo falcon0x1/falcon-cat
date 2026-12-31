@@ -9,7 +9,7 @@ import {EXTENT} from './cat/rig.js';
 import {paintScene} from './cat/scene.js';
 
 const DOT = {left: POINTER_SIZE / 2, right: POINTER_SIZE / 2, up: POINTER_SIZE / 2, down: POINTER_SIZE / 2};
-const SHARP = () => Math.min(3, devicePixelRatio * 1.5); // the camera comes close
+const SHARP = () => Math.min(3, devicePixelRatio * Math.max(1, innerWidth / 1600)); // the desk is 1600 wide
 
 export class Pet {
     /**
@@ -84,8 +84,11 @@ export class Pet {
     }
 
     _paint(i, at, paint) {
-        const {canvas, extent, k} = this._sheets[i], {left, right, up, down} = extent;
-        canvas.style.visibility = at ? 'visible' : 'hidden';
+        const sheet = this._sheets[i], {canvas, extent, k} = sheet, {left, right, up, down} = extent;
+        if (sheet.shown !== !!at) {
+            sheet.shown = !!at;
+            canvas.style.visibility = at ? 'visible' : 'hidden';
+        }
         if (!at)
             return;
         canvas.style.transform = `translate(${at.x - left * k}px, ${at.y - up * k}px)`;

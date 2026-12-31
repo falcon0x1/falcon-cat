@@ -8,10 +8,29 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
 const soft = x => (x = clamp(x), x * x * (3 - 2 * x)), part = (x, a, b) => clamp((x - a) / (b - a));
 const W = 1600, H = 1000, still = matchMedia('(prefers-reduced-motion: reduce)');
-const narrow = () => stage.clientWidth < 760;
+const narrow = () => size.w < 760;
+const cropped = () => size.w / size.h < 1.5; // the desk does not fit: a phone, or a tablet
 
+// Writing a style costs, even the same one: the browser works out the page again. So write only what is new.
+const wrote = new Map();
+const put = (e, name, value) => {
+    const all = wrote.get(e) ?? wrote.set(e, {}).get(e);
+    if (all[name] !== value) {
+        all[name] = value;
+        e.style.setProperty(name, value);
+    }
+};
 const track = $('.track'), stage = $('.stage'), desk = $('.desk'), hero = $('.hero'), plate = $('.plate'), panel = $('#panel'), film = $('.film'), page = $('.page');
+const bar = $('.load'), picture = $('.pic svg'), title = $('.page b');
 const clocks = $$('.clock'), words = $$('.words article'), todo = $$('.notes li'), tray = $('.tray');
+
+// How big everything is, measured when that changes and not while you scroll.
+const size = {};
+const measure = () => Object.assign(size, {w: stage.clientWidth, h: stage.clientHeight, long: track.offsetHeight, top: track.offsetTop, hero: hero.offsetHeight, plate: plate.offsetWidth, words: words.map(w => w.offsetHeight)});
+const watch = new ResizeObserver(measure);
+for (const e of [stage, track, hero, plate, ...words])
+    watch.observe(e);
+measure();
 
 // ---------- the app: its panel talks to it as on Windows
 const heard = {};
@@ -55,35 +74,33 @@ window.__TAURI__ = {
 change({});
 import('./panel.js');
 
-// ---------- the camera: how near, what it looks at, and where on your screen that is. z = 1 just fills it.
+// ---------- the camera. It does not travel: a desk that slides sideways and zooms while you scroll down makes people
+// sick. It moves up once with your scrolling, and then stands still; the story happens on the screen. A phone or a tablet shows only a
+// part of the desk (slim: what it looks at), and goes from one to the next by fading.
 const SHOTS = [
     {time: 535, frame: true},
-    {time: 550, z: 1.3, x: 510, y: 520, side: 1, slim: 470},
-    {time: 640, z: 1.55, x: 1130, y: 500},
-    {time: 735, z: 1.1, x: 1396, y: 700},
-    {time: 920, z: 1.2, x: 760, y: 640, side: 1},
-    {time: 965, z: 1.5, x: 620, y: 560, side: 1},
-    {time: 1110, z: 1.45, x: 1150, y: 270, slim: 1000},
-    {time: 1260, z: 1, x: 800, y: 500, side: 1},
-    {time: 1420, frame: true, end: true},
+    {time: 550, slim: 470},
+    {time: 640, slim: 1130},
+    {time: 735, slim: 1396},
+    {time: 920, slim: 760},
+    {time: 965, slim: 620},
+    {time: 1110, slim: 1100},
+    {time: 1260, slim: 800},
+    {time: 1420, slim: 1000},
 ];
 const LAST = SHOTS.length - 1;
 const LONG = 3; // the panel has the most to show, so its scene takes twice the scrolling
 const scenes = x => (x *= LAST + 1, x < LONG ? x : x < LONG + 2 ? LONG + (x - LONG) / 2 : x - 1);
 
-function shot({z, x, y, side, slim: on = x, frame, end}) {
-    const vw = stage.clientWidth, vh = stage.clientHeight, slim = narrow();
+function shot({slim: on, frame}) {
+    const {w: vw, h: vh} = size, slim = narrow();
     if (frame) {
         const pad = Math.max(20, vw * .06);
-        if (end) {
-            const s = slim ? .4 : Math.min(vw * .62 / W, vh * .74 / H);
-            return [s, slim ? (vw - 1180 * s) / 2 - 200 * s : vw - pad - W * s, slim ? 90 : (vh - H * s) / 2];
-        }
         const s = Math.max(slim ? 820 : 0, Math.min(vw - 2 * pad, 1500)) / W;
-        return [s, slim ? 34 : (vw - W * s) / 2, hero.offsetHeight + (slim ? 40 : 52)];
+        return [s, slim ? 34 : (vw - W * s) / 2, size.hero + (slim ? 40 : 52)];
     }
-    const s = Math.max(vw / W, vh / H) * z, fx = slim ? .5 : side ? .36 : .64, fy = slim ? .36 : .52;
-    return [s, clamp(vw * fx - (slim ? on : x) * s, vw - W * s, 0), clamp(vh * fy - y * s, vh - H * s, 0)];
+    const s = Math.max(vw / W, vh / H);
+    return [s, clamp(vw / 2 - (cropped() ? on : W / 2) * s, vw - W * s, 0), vh - H * s];
 }
 
 // ---------- the light of the day: sky, sun, three rows of hills, and the wall behind the screen
@@ -95,16 +112,19 @@ const LIGHT = [
     [1230, '2a2f52', 'ffd9a0', '2c3054', '232743', '181b31', '1a1f36'],
     [1440, '1c2134', 'ffd9a0', '2f3857', '232a44', '161b2e', '12162a'],
 ].map(([t, ...colours]) => [t, colours.map(c => [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)))]);
-const NAMES = ['--sky', '--sun', '--far', '--mid', '--near', '--ground'];
+const PAINT = [['.sky', 'background-color'], ['.sun', 'background-color'], ['.far', 'fill'], ['.mid', 'fill'], ['.near', 'fill'], ['.stage', 'background-color']].map(([s, name]) => [$(s), name]);
+const sun = $('.sun'), moon = $('.moon'), stars = $('.stars'), shade = $('.shade');
 
-function light(time) {
+function light(minute) {
+    let time = minute;
+    time = Math.round(time / 8) * 8; // the hills are painted anew for it, so not at every turn of the wheel
     const i = clamp(LIGHT.findIndex(l => l[0] > time) - 1, 0, LIGHT.length - 2), [a, b] = [LIGHT[i], LIGHT[i + 1]], k = part(time, a[0], b[0]);
-    NAMES.forEach((name, n) => stage.style.setProperty(name, `rgb(${a[1][n].map((v, c) => Math.round(lerp(v, b[1][n][c], k))).join(' ')})`));
-    stage.style.setProperty('--dim', 1 - .45 * part(time, 1130, 1400));
-    stage.style.setProperty('--stars', part(time, 1180, 1280));
-    const day = part(time, 480, 1190), night = part(time, 1200, 1440);
-    $('.sun').setAttribute('transform', `translate(${lerp(180, 1450, day)} ${760 - 620 * Math.sin(Math.PI * day)})`);
-    $('.moon').setAttribute('transform', `translate(${lerp(1500, 1290, night)} ${lerp(620, 190, soft(night))})`);
+    PAINT.forEach(([e, name], n) => put(e, name, `rgb(${a[1][n].map((v, c) => Math.round(lerp(v, b[1][n][c], k))).join(' ')})`));
+    put(shade, 'opacity', .45 * part(time, 1130, 1400));
+    put(stars, 'opacity', part(time, 1180, 1280));
+    const day = part(minute, 480, 1190), night = part(minute, 1200, 1440);
+    put(sun, 'transform', `translate(${lerp(180, 1450, day)}px, ${760 - 620 * Math.sin(Math.PI * day)}px)`);
+    put(moon, 'transform', `translate(${lerp(1500, 1290, night)}px, ${lerp(620, 190, soft(night))}px)`);
 }
 
 // ---------- the hand on the mouse, in pixels of the desktop: [seconds, x, y, pressed?] over and over
@@ -114,8 +134,8 @@ function along(points, t) {
 }
 const LOOPS = {
     0: [[0, 420, 420], [1.3, 1150, 300], [1.7, 1150, 300], [2.8, 760, 560], [3.6, 560, 250], [4.8, 1240, 520], [5.2, 1240, 520, 1], [5.4, 1240, 520], [6.6, 820, 330], [13, 820, 330], [14.4, 420, 420]],
-    1: [[0, 262, 353], [.5, 262, 353, 1], [.65, 262, 353], [1.6, 262, 407], [2, 262, 407, 1], [2.15, 262, 407], [3.2, 262, 462], [3.6, 262, 462, 1], [3.75, 262, 462], [4.6, 760, 520], [5.5, 300, 640], [6.6, 740, 665], [7.4, 420, 700], [8.6, 262, 353]],
-    5: [[0, 380, 640], [1.4, 720, 600], [2.6, 520, 690], [4, 380, 640]],
+    1: [[0, 262, 353], [.5, 262, 353, 1], [.65, 262, 353], [1.6, 262, 407], [2, 262, 407, 1], [2.15, 262, 407], [3.2, 262, 462], [3.6, 262, 462, 1], [3.75, 262, 462], [4.6, 760, 520], [5.5, 860, 700], [6.6, 1080, 740], [7.4, 700, 600], [8.6, 262, 353]],
+    5: [[0, 800, 700], [1.8, 1100, 660], [3.4, 940, 760], [5.2, 800, 700]],
 };
 const TICKS = [.5, 2, 3.6];
 const PICKS = [[.24, 'pixel'], [.34, 'billy'], [.44, 'siamese'], [.54, 'calico']]; // how far into its scene each gets pressed
@@ -158,12 +178,18 @@ const STORIES = ['mouse', 'box', 'present'];
 let story = 0;
 
 function set(p) {
-    const now = clamp(Math.round(p - .15), 0, LAST), i = Math.min(LAST - 1, Math.floor(p)), u = p - i, k = still.matches ? Math.round(u) : soft(part(u, .6, 1));
-    const a = shot(SHOTS[i]), b = shot(SHOTS[i + 1]);
-    view = a.map((v, n) => lerp(v, b[n], k));
-    desk.style.transform = `translate(${view[1]}px, ${view[2]}px) scale(${view[0]})`;
-    hero.style.opacity = 1 - part(p, .5, .72);
-    hero.style.visibility = p > .72 ? 'hidden' : 'visible';
+    const now = clamp(Math.round(p - .15), 0, LAST), i = Math.min(LAST - 1, Math.floor(p)), u = p - i, slim = narrow();
+    if (now < 2 && p < 1) {
+        const a = shot(SHOTS[0]), b = shot(SHOTS[1]), k = still.matches ? Math.round(p) : part(p, 0, .9);
+        view = a.map((v, n) => lerp(v, b[n], k));
+    } else {
+        view = shot(SHOTS[Math.max(1, now)]);
+    }
+    put(desk, 'opacity', cropped() && p > 1 ? soft(part(Math.abs(p - .65 - Math.round(p - .65)), .01, .12)) : 1);
+    put(desk, 'will-change', p > 0 && p < .9 ? 'transform' : 'auto'); // it grows: stretch the picture, do not paint it again
+    put(desk, 'transform', `translate(${view[1]}px, ${view[2]}px) scale(${view[0]})`);
+    put(hero, 'opacity', 1 - part(p, .5, .72));
+    put(hero, 'visibility', p > .72 ? 'hidden' : 'visible');
 
     const time = Math.round(lerp(SHOTS[i].time, SHOTS[i + 1].time, u)), text = `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
     for (const c of clocks)
@@ -171,21 +197,19 @@ function set(p) {
             c.textContent = text;
     light(time);
 
-    // The words: on the side the camera leaves free.
-    const slim = narrow(), side = s => slim ? .5 : SHOTS[s].side ? 1 : 0, edge = Math.max(24, stage.clientWidth * .035), room = stage.clientWidth - plate.offsetWidth;
-    const x = lerp(i ? side(i) : side(1), side(i + 1), k), up = soft(part(p, .62, .92));
-    plate.style.visibility = up ? 'visible' : 'hidden';
-    plate.style.transform = `translate(${slim ? room / 2 : lerp(edge, room - edge, x)}px, ${(1 - up) * 130}%)`;
-    words.forEach((w, n) => {
-        w.className = n === now - 1 ? 'now' : n < now - 1 ? 'past' : '';
-    });
-    words[0].parentNode.style.height = `${words[Math.max(0, now - 1)].offsetHeight}px`;
+    // The words stay in one corner, so that your eyes can, too.
+    const edge = Math.max(24, size.w * .035), up = soft(part(p, .5, .9));
+    put(plate, 'visibility', up ? 'visible' : 'hidden');
+    put(plate, 'transform', `translate(${slim ? (size.w - size.plate) / 2 : edge}px, ${(1 - up) * 130}%)`);
+    words.forEach((w, n) => w.classList.toggle('now', n === now - 1));
+    put(words[0].parentNode, 'height', `${size.words[Math.max(0, now - 1)]}px`);
     plate.classList.toggle('late', now === 3 || p > 6.4);
 
-    stage.style.setProperty('--load', clamp(part(p, 1.6, 2.55)) * (p < 2.75 ? 1 : 0));
-    stage.style.setProperty('--loaded', part(p, 2.5, 2.6));
-    page.querySelector('b').textContent = p < 2.55 ? 'One moment' : 'Weekend trip';
-    page.style.transform = `translateX(${-150 * soft(part(p, 5.9, 6.5))}px)`;
+    put(bar, 'transform', `scaleX(${part(p, 1.6, 2.55) * (p < 2.75 ? 1 : 0)})`);
+    put(picture, 'opacity', part(p, 2.5, 2.6));
+    const name = p < 2.55 ? 'One moment' : 'Weekend trip';
+    if (title.textContent !== name)
+        title.textContent = name;
 
     const wants = p > 3.05 && p < 3.72;
     tray.classList.toggle('on', p > 3.05 && p < 3.72);
@@ -208,8 +232,8 @@ function set(p) {
     }
 
     const dark = soft(part(p, 6.62, 6.85)) * (1 - soft(part(p, 7.45, 7.62)));
-    film.style.visibility = dark ? 'visible' : 'hidden';
-    film.style.clipPath = `inset(${50 * (1 - dark)}% ${50 * (1 - dark)}% round ${40 * (1 - dark)}px)`;
+    put(film, 'visibility', dark ? 'visible' : 'hidden');
+    put(film, 'opacity', dark);
     return {now, u: p - now, dark};
 }
 
@@ -234,13 +258,13 @@ function live(dt, t, {now, dark}, p) {
     at.y = lerp(at.y, y, quick);
 
     const turn = (t - since) % 8.6;
-    todo.forEach((li, i) => li.classList.toggle('done', scene > 1 ? i < 3 : scene === 1 && turn > TICKS[i]));
+    todo.forEach((li, i) => li.classList.toggle('done', !!(scene > 1 ? i < 3 : scene === 1 && turn > TICKS[i])));
 
     const busy = scene === 2 && p < 2.55 && !own;
     pet.kind = busy ? 'busy' : null;
     brain.setMood(pet.kind);
     brain.setArea({x: 0, y: 160, width: W, height: 770});
-    brain.setWindow(scene === 0 ? {x: 0, y: -8, width: W} : scene === 6 ? {x: 900 - 150 * soft(part(p, 5.9, 6.5)), y: 230, width: 610} : null);
+    brain.setWindow(scene === 0 ? {x: 0, y: -8, width: W} : scene === 6 ? {x: 900, y: 230, width: 610} : null);
     if (scene === 4 && t > next && !brain.prop && !own) {
         brain.surprise(STORIES[story++ % STORIES.length]);
         next = t + 9;
@@ -257,12 +281,14 @@ function live(dt, t, {now, dark}, p) {
     pet.draw(dark < .4);
 }
 
+let state;
 requestAnimationFrame(function tick(ms) {
     requestAnimationFrame(tick);
-    const r = track.getBoundingClientRect(), h = stage.clientHeight;
-    if (r.bottom < 0 || !h)
+    const top = size.top - scrollY, {h} = size;
+    if (top + size.long < 0 || !h)
         return;
-    const p = scenes(clamp(-r.top / Math.max(1, r.height - h))), t = ms / 1000, dt = Math.min(.05, t - before), state = set(p);
+    const p = scenes(clamp(-top / Math.max(1, size.long - h))), t = ms / 1000, dt = Math.min(.05, t - before);
+    state = set(p);
     before = t;
     if (!still.matches) {
         live(dt, t, state, p);
