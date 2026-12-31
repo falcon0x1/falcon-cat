@@ -140,6 +140,9 @@ fn place_panel(panel: &WebviewWindow) -> tauri::Result<Seat> {
         let (outer, inner) = (panel.outer_position()?, panel.inner_position()?);
         panel.set_position(PhysicalPosition::new(x + outer.x - inner.x, y + outer.y - inner.y))?;
         panel.set_size(tauri::PhysicalSize::new(width as u32, height as u32))?;
+        // A new size moves the top of a window there.
+        #[cfg(target_os = "macos")]
+        panel.set_position(PhysicalPosition::new(x + outer.x - inner.x, y + outer.y - inner.y))?;
     }
     let (at, size) = (panel.inner_position()?, panel.inner_size()?);
     Ok(Seat { x: at.x, y: at.y, width: size.width, height: size.height, room: at.y - top })
