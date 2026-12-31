@@ -300,6 +300,21 @@ export default class Driver extends Extension {
             await shot('q-nap');
         };
 
+        // This once took the whole session down: its squares on whole pixels, in a box.
+        scenarios.pixelbox = async () => {
+            settings.set_string('coat', 'pixel');
+            await move(700, 500, 300);
+            let boxed = 0, drawn = 0;
+            for (const size of [50, 75, 100, 125, 150, 175, 200]) {
+                settings.set_int('size', size);
+                Object.defineProperty(overlay()._brain, 'boxed', {get: () => { drawn++; return boxed; }, configurable: true});
+                for (boxed = 0.25; boxed <= 2; boxed += 0.25)
+                    await move(700 + 20 * boxed, 500, 60);
+            }
+            await shot('q-box');
+            ok(drawn > 100, `Pixel in a box, ${drawn} looks at it, and still here`);
+        };
+
         scenarios.scroll = async () => {
             const wheel = global.stage.get_context().get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
             const roll = async (direction, times) => {
