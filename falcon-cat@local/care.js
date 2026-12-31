@@ -36,7 +36,7 @@ export class Care {
         if (wants.breaks !== this._wants.breaks)
             this._clock.set(wants.breaks);
         if (wants.eyes !== this._wants.eyes)
-            this._eyes = 0;
+            this._eyes = this._rest = 0;
         if (wants.water !== this._wants.water)
             this._water = 0;
         if (wants.bedtime !== this._wants.bedtime)
@@ -48,6 +48,7 @@ export class Care {
     focus(minutes) {
         this._focus = this._focusFor = 60 * minutes;
         this._over = false;
+        this._rest = 0; // nor a thank you
     }
 
     get focusing() {

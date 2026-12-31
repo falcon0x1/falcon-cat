@@ -77,6 +77,7 @@ export default class FalconCatExtension extends Extension {
     _sync() {
         const active = !this._settings.get_boolean('paused') && !St.Settings.get().magnifier_active;
         if (active && !this._overlay) {
+            this._settings.set_string('focus', 'off'); // the clock of an earlier one is gone
             this._overlay = new Overlay({
                 coat: this._settings.get_string('coat'),
                 eyes: this._settings.get_string('eyes'),

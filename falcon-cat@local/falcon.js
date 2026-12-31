@@ -40,7 +40,7 @@ function palette(coat) {
         const {base, mark, belly, nose, line} = coat;
         p = {
             under: mix(belly, base, .3), far: mix(base, line, .25), quill: mix(base, mark, .75), covert: mix(base, WHITE, .16),
-            foot: nose, shin: mix(nose, mark, .16), claw: mix(mark, BLACK, .6), beak: mix(mark, [.56, .62, .72], .62), tip: mix(mark, BLACK, .5), hood: mix(mark, base, .16), brow: mix(mark, BLACK, .35), crown: mix(mark, base, .5), mouth: [.72, .3, .32],
+            foot: nose, shin: mix(nose, mark, .16), claw: mix(mark, BLACK, .6), beak: mix(mark, [.56, .62, .72], .62), tip: mix(mark, BLACK, .5), hood: mix(mark, base, .16), brow: mix(mark, BLACK, .35), crown: mix(mark, base, .5), blush: [.95, .6, .55], mouth: [.72, .3, .32],
             lid: mix(line, WHITE, .3), ring: mix(mark, BLACK, .5),
         };
         palettes.set(coat, p);
@@ -237,9 +237,9 @@ export function drawFalcon(cr, pose, coat) {
 
     // --- beak ---
     const gape = clamp(max(pose.mouth, .35 * happy, .5 * down * bellyUp, preen * (.2 + .2 * nibble))), beak = {
-        upper: [hp(18, 0, -4), hp(25.5, 0, -5.5), hp(28.5, 0, -13.5)], lower: [hp(18, 0, -8 - 4 * min(1, 3 * gape)), hp(24, 0, -8 - 11 * gape)], ahead: 27 * HF[2] - 4 * HU[2] > 2, seen: HF[2] > -.62,
+        upper: [hp(19, 0, -7), hp(25, 0, -8.5), hp(27, 0, -15)], lower: [hp(18, 0, -10 - 4 * min(1, 3 * gape)), hp(23, 0, -10 - 10 * gape)], ahead: 27 * HF[2] - 4 * HU[2] > 2, seen: HF[2] > -.62,
     };
-    const beakPath = (e = 0) => { cone(beak.upper[0], beak.upper[1], 6 + e, 4.8 + e); cone(beak.upper[1], beak.upper[2], 4.8 + e, 1 + e); };
+    const beakPath = (e = 0) => { cone(beak.upper[0], beak.upper[1], 5 + e, 4.2 + e); cone(beak.upper[1], beak.upper[2], 4.2 + e, .9 + e); };
     const jawPath = (e = 0) => cone(...beak.lower, 4 + e, 2 + e);
 
     // ================= paint =================
@@ -331,10 +331,10 @@ export function drawFalcon(cr, pose, coat) {
         beakPath(); cr.clip();
         // Yellow at the root, dark at the point.
         const m = beak.upper[2], n = lerpN(beak.upper[0], beak.upper[1], .1);
-        cr.newSubPath(); cr.arc(m[0], m[1], 4.6, 0, TAU); fill(pal.tip);
-        cr.newSubPath(); cr.arc(n[0], n[1] - 3.2, 5.8, 0, TAU); fill(pal.foot);
+        cr.newSubPath(); cr.arc(m[0], m[1], 4, 0, TAU); fill(pal.tip);
+        cr.newSubPath(); cr.arc(n[0], n[1] - 3.4, 5.4, 0, TAU); fill(pal.foot);
         cr.restore();
-        if (HF[2] > .1) for (const s of [1, -1]) { const q = hp(22.5, 2.2 * s, .2); cr.newSubPath(); cr.arc(q[0], q[1], .8, 0, TAU); fill(pal.ring, .8); }
+        if (HF[2] > .1) for (const s of [1, -1]) { const q = hp(22, 1.9 * s, -3.4); cr.newSubPath(); cr.arc(q[0], q[1], .8, 0, TAU); fill(pal.ring, .8); }
     };
     const blink = max(clamp(pose.blink), smooth(.35, .9, pose.nap), smooth(0, .5, happy), .5 * weary, .6 * preen), arch = smooth(.4, 1, happy);
     const paintHead = () => {
@@ -352,15 +352,20 @@ export function drawFalcon(cr, pose, coat) {
             if (v > .2) { trace([skull.on(a - .1, b - .09, .85), skull.on(a - .2, b, .85), skull.on(a - .1, b + .09, .85)]); stroke(pal.hood, 1.7, smooth(.2, .45, v)); }
         }
         // White cheeks and throat, and the dark stripe down from the eye.
-        patch([[.98, .12, 0], [.86, .5, -.06], [.5, .87, 0], [.12, .98, .08], [-.12, .93, -.2], [-.2, .72, -.65], [.1, 0, -1], [-.2, -.72, -.65], [-.12, -.93, -.2], [.12, -.98, .08], [.5, -.87, 0], [.86, -.5, -.06], [.98, -.12, 0]], belly);
+        // In two halves, as a patch that goes most of the way round would come out as the rest of the head.
+        for (const s of [1, -1]) patch([[1, -.02 * s, .1], [.93, .28 * s, 0], [.82, .55 * s, .14], [.5, .84 * s, .24], [.12, .96 * s, .2], [-.14, .93 * s, -.1], [-.2, .72 * s, -.65], [.1, 0, -1], [.72, -.06 * s, -.7]], belly);
         for (const s of [1, -1]) patch([[.8, .4 * s, .2], [.5, .84 * s, .2], [.54, .82 * s, -.14], [.5, .7 * s, -.62], [.62, .62 * s, -.5], [.78, .5 * s, -.2]], pal.hood);
         cr.restore();
-        const rings = coat.eyes === 'rings', EW = .36, EV = .43;
+        for (const s of [1, -1]) {
+            const E = skull.frame(s * .92, -.42), show = smooth(.2, .5, E.facing);
+            if (show > 0) { poly(Array.from({length: 14}, (_, i) => E.at(.17 * cos(i / 14 * TAU), .11 * sin(i / 14 * TAU)))); fill(pal.blush, show * .55); }
+        }
+        const rings = coat.eyes === 'rings', EW = .385, EV = .47;
         const rim = x => sqrt(max(0, 1 - x * x)), low = x => -rim(x) * lerp(1, .5, blink), lid = x => lerp(rim(x), low(x), blink);
         // Falcons always look a little stern: the inner end of the lid is lower.
-        const brow = (x, s) => .98 + .22 * x * s + angry * (.62 * x * s - .55);
+        const brow = (x, s) => .99 + .1 * x * s + angry * (.62 * x * s - .55);
         for (const s of [1, -1]) {
-            const E = skull.frame(s * .6, .1), show = smooth(.2, .38, E.facing);
+            const E = skull.frame(s * .6, .03), show = smooth(.2, .38, E.facing);
             if (show <= 0) continue;
             const disc = (x0, y0, rx, ry, n, m = 1) => {
                 const P = [];
@@ -368,10 +373,10 @@ export function drawFalcon(cr, pose, coat) {
                 poly(P);
             };
             if (blink < .97) {
-                disc(0, 0, 1.12, 1.12, 24, 1.12); fill(pal.foot, show);
-                disc(0, 0, .97, .97, 24); fill(mix(coat.eye, BLACK, .45), show);
-                disc(0, -.12, .82, .78, 22); fill(coat.eye, show);
-                const wide = max(fright, clamp(pose.wild) * fly * .6), r = rings ? .52 : .74 * (1 - .45 * wide);
+                disc(0, 0, 1.13, 1.13, 24, 1.13); fill(pal.foot, show);
+                disc(0, 0, .97, .97, 24); fill(mix(coat.eye, BLACK, .5), show);
+                disc(0, -.2, .84, .72, 22); fill(coat.eye, show);
+                const wide = max(fright, clamp(pose.wild) * fly * .6), r = rings ? .52 : .7 * (1 - .4 * wide);
                 disc(0, 0, r, r * 1.05, 20); fill(BLACK, show * (1 - dizzy));
                 disc(-.28, .3, .34, .33, 14); fill(WHITE, show * (1 - dizzy));
                 disc(.32, -.38, .17, .16, 10); fill(WHITE, show * .85 * (1 - dizzy));
@@ -385,12 +390,15 @@ export function drawFalcon(cr, pose, coat) {
                 // The heavy brow of a hunter.
                 const P = [];
                 for (let i = 0; i <= 10; i++) { const x = (i / 5 - 1) * 1.12; P.push(E.at(EW * x, EV * 1.12 * min(lid(clamp(x / 1.12, -1, 1)), brow(x, s) / 1.12))); }
-                trace(P); stroke(pal.brow, 2.6, show);
+                trace(P); stroke(pal.brow, 1.8, show);
             }
             if (blink > 0) {
+                // Its lids are pale, so that a closed eye shows on the dark hood.
+                poly(Array.from({length: 20}, (_, i) => E.at(EW * 1.1 * cos(i / 20 * TAU), EV * 1.05 * sin(i / 20 * TAU))));
+                fill(belly, show * smooth(.6, .97, blink));
                 const P = [];
                 for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; P.push(E.at(1.03 * EW * x, EV * lerp(max(low(x), lid(x)), .75 * rim(x) - .45, arch))); }
-                trace(P); stroke(pal.foot, 2.4, show * smooth(.55, .95, blink));
+                trace(P); stroke(pal.brow, 2.6, show * smooth(.55, .95, blink));
             }
         }
         if (beak.ahead) paintBeak();

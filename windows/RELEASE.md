@@ -6,7 +6,8 @@ To update, choose **Quit** in the cat's menu first and install over the old vers
 
 **New in this version:** it looks after you. After 50 minutes of work, reading included, it sits down with a coffee, says how
 long you have been at it and leaves the pointer alone for a moment. Choose the time, or never, under **More settings**. It
-only counts in memory: nothing is written down or sent.
+only counts in memory: nothing is written down or sent. It can also give you 25 or 50 minutes of peace to focus, send you to
+bed, and remind you to rest your eyes or to drink; and it gets hungry when the battery does. The falcons have a new face.
 
 New if you come from 0.3.0: two goats that strike with their horns and bleat, white Billy and Sinai the ibex; and Pixel, a cat
 made of squares that wears a hat and sleeps on a book. While something loads, all of them drink an iced coffee or read.

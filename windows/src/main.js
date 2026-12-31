@@ -13,7 +13,7 @@ const DEFAULTS = {
 
 const load = () => {
     try {
-        return {...DEFAULTS, ...JSON.parse(localStorage.getItem('settings'))};
+        return {...DEFAULTS, ...JSON.parse(localStorage.getItem('settings')), focus: 'off'};
     } catch {
         return {...DEFAULTS};
     }

@@ -36,6 +36,7 @@ To remove it: `./install.sh --remove`
 | scroll | rolls up and tumbles along with the wheel, forwards or backwards. On GNOME that is over the desktop and the top bar, and over apps too after `./install.sh --wheel` |
 | shake the pointer side to side | runs in circles, falls over dizzy, shakes it off |
 | work for 50 minutes | sits down with a coffee, says how long you have been at it and leaves the dot alone: time for a break. Reading counts, being away does not, and nothing is written down or sent |
+| ask it to look after you | tells you when to rest your eyes, drink, go to bed or charge the laptop, and stays quiet while you focus for 25 or 50 minutes. You choose which, under **More settings** |
 | stop for a second | sits down, watches the dot, sometimes pats it, washes its face |
 | stop for seven seconds | tucks its paws in, like a loaf |
 | stop for a bit longer | yawns, lies down and naps |

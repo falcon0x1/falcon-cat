@@ -863,6 +863,45 @@ export default class Driver extends Extension {
             ok(!brain._strike, 'never, if you say so');
         };
 
+        // The rest of what it does for you, with the clock in our hands.
+        scenarios.care = async () => {
+            await move(700, 500, 300);
+            await sleep(900);
+            const o = overlay(), brain = o._brain, said = async () => {
+                const words = new Set();
+                for (let i = 0; i < 90 && (brain._strike || brain.word.age); i++) {
+                    if (brain.word.age)
+                        words.add(brain.word.text);
+                    await sleep(120);
+                }
+                return [...words].join();
+            };
+            o._forgetClock();
+            let t = o._lookedAt;
+            const pass = (seconds, idle = 1) => { for (let i = 0; i < seconds && !brain._strike; i += 5) o._lookAtClock(t += 5000, idle); };
+            settings.set_string('break-after', 'off');
+            settings.set_boolean('rest-eyes', true);
+            pass(23 * 60);
+            await sleep(1500);
+            await shot('c-eyes');
+            const eyes = await said();
+            ok(eyes === 'Look away!,20 seconds', `rests your eyes (${eyes})`);
+            settings.set_boolean('rest-eyes', false);
+            settings.set_string('focus', '25');
+            ok(brain.word.text === 'Shh!' && brain._calm, 'focus: it goes quiet');
+            await said(); // the clock is about to jump, the word is not
+            pass(25 * 60);
+            await sleep(1500);
+            await shot('c-focus');
+            const done = await said();
+            ok(done === '25 min done!,Break?' && settings.get_string('focus') === 'off' && !brain._calm, `  and tells you when it is over (${done})`);
+            t += 1;
+            Object.defineProperty(o, '_power', {get: () => ({level: 9, charging: false})});
+            pass(5);
+            const hungry = await said();
+            ok(hungry === 'Hungry!,9% left', `gets hungry with the battery (${hungry})`);
+        };
+
         // The other animal: it flies, lands, strikes, and sits on things like the cat does.
         scenarios.falcon = async () => {
             settings.set_string('coat', 'horus');
