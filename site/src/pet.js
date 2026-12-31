@@ -9,7 +9,7 @@ import {EXTENT} from './cat/rig.js';
 import {paintScene} from './cat/scene.js';
 
 const DOT = {left: POINTER_SIZE / 2, right: POINTER_SIZE / 2, up: POINTER_SIZE / 2, down: POINTER_SIZE / 2};
-const SHARP = () => Math.min(3, devicePixelRatio * Math.max(1, innerWidth / 1600)); // the desk is 1600 wide
+const SHARP = () => Math.min(2, devicePixelRatio);
 
 export class Pet {
     /**
@@ -67,6 +67,11 @@ export class Pet {
         this.brain.step(dt, x, y);
         this._press += Math.max(-dt / .12, Math.min(dt / .12, this.pressed - this._press));
         this._at = {x, y};
+    }
+
+    /** Somewhere it would only be in the way. */
+    hideDot() {
+        this._paint(3, null);
     }
 
     draw(shown) {

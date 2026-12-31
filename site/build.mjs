@@ -1,6 +1,7 @@
 // Puts the website together in dist/: the files in src/, the animals themselves and the settings
 // panel of the Windows app, so that what visitors play with is the real thing.
-import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -31,3 +32,15 @@ css = must(css, 'html, body { margin: 0; height: 100%; overflow: hidden; }\n', '
 for (const [from, to] of [[':root {', '& {'], ['\nbody {', '\n& {'], ['\nh1 {', '\nh3 {'], ['\nmain {', '\nsection {'], ['    --eye: #f4b63f;\n', ''], ['    color-scheme: light dark;\n', '    color-scheme: dark;\n']])
     css = must(css, from, to);
 writeFileSync(join(dist, 'panel.css'), `.panel {\n${css}\n}\n`);
+
+// Browsers keep files for a while, and an old one next to a new one is a broken page. So everything but the page itself
+// lives in a folder named after what is in it.
+const files = readdirSync(dist, {recursive: true}).filter(f => statSync(join(dist, f)).isFile()).sort(), sum = createHash('sha256');
+for (const file of files)
+    sum.update(file).update(readFileSync(join(dist, file)));
+const folder = sum.digest('hex').slice(0, 10), STAY = ['index.html', 'card.png', 'icon.svg'];
+mkdirSync(join(dist, folder));
+for (const name of readdirSync(dist))
+    if (!STAY.includes(name) && name !== folder)
+        renameSync(join(dist, name), join(dist, folder, name));
+writeFileSync(join(dist, 'index.html'), read(dist, 'index.html').replace(/(src|href)="(main\.js|style\.css|panel\.css)"/g, `$1="${folder}/$2"`).replace('href="icon.svg"', `href="icon.svg?${folder}"`));
